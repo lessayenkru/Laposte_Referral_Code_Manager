@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Laposte Referral Code Manager</title>
+<title>Images reçues</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#003EA5">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -214,7 +214,14 @@ async function api(action, body = {}, avecSession = false) {
   return j;
 }
 
-async function quitter() { arreterRafraichissement(); await sb.auth.signOut().catch(() => {}); ecran("e-connexion"); }
+async function idSession() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return "";
+  try { let b = data.session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return JSON.parse(atob(b)).session_id || ""; }
+  catch { return ""; }
+}
+
+async function quitter() { localStorage.removeItem("mail_ok_session"); localStorage.removeItem("enrol_en_cours"); arreterRafraichissement(); await sb.auth.signOut().catch(() => {}); ecran("e-connexion"); }
 document.querySelectorAll("[data-annuler]").forEach((b) => b.addEventListener("click", quitter));
 
 // ------------------------- INSCRIPTION -------------------------
@@ -270,6 +277,7 @@ $("f-code-mail").onsubmit = async (e) => {
   e.preventDefault(); occupe(e.target, true);
   try {
     await api("verifier-code-mail", { code: $("cm-code").value }, true);
+    localStorage.setItem("mail_ok_session", await idSession());
     await etapeAuthenticator();
   } catch (err) { msg("m-code-mail", err.message); }
   occupe(e.target, false);
@@ -284,13 +292,21 @@ async function etapeAuthenticator() {
     facteurId = valide.id; $("t-code").value = ""; msg("m-totp", "");
     ecran("e-totp"); $("t-code").focus(); return;
   }
-  // Première connexion : on retire les essais d'ajout non terminés, puis on en crée un
-  for (const f of (data.all || [])) if (f.factor_type === "totp" && f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id });
-  const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Authenticator " + Date.now(), issuer: NOM_DANS_AUTHENTICATOR });
-  if (r.error) throw r.error;
-  facteurId = r.data.id;
-  $("en-qr").src = r.data.totp.qr_code;
-  $("en-secret").textContent = r.data.totp.secret;
+  // Première connexion. Si un QR code a déjà été affiché (page rechargée entre-temps),
+  // on réaffiche LE MÊME, pour que ce qui a été scanné dans Authenticator reste valable.
+  let enrol = null;
+  try { enrol = JSON.parse(localStorage.getItem("enrol_en_cours") || "null"); } catch {}
+  const encore = enrol && (data.all || []).some((f) => f.id === enrol.id && f.status !== "verified");
+  if (!encore) {
+    for (const f of (data.all || [])) if (f.factor_type === "totp" && f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id });
+    const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Authenticator " + Date.now(), issuer: NOM_DANS_AUTHENTICATOR });
+    if (r.error) throw r.error;
+    enrol = { id: r.data.id, qr: r.data.totp.qr_code, secret: r.data.totp.secret };
+    localStorage.setItem("enrol_en_cours", JSON.stringify(enrol));
+  }
+  facteurId = enrol.id;
+  $("en-qr").src = enrol.qr;
+  $("en-secret").textContent = enrol.secret;
   $("en-code").value = ""; msg("m-enrol", "");
   ecran("e-enrol");
 }
@@ -298,6 +314,7 @@ async function etapeAuthenticator() {
 async function verifierTotp(code, idMsg) {
   const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: facteurId, code: code.trim() });
   if (error) return msg(idMsg, /invalid|expired/i.test(error.message) ? "Code incorrect, réessaie avec le code actuel." : error.message);
+  localStorage.removeItem("enrol_en_cours");
   await ouvrirAppli();
 }
 $("f-totp").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("t-code").value, "m-totp").catch((err) => msg("m-totp", err.message)); occupe(e.target, false); };
@@ -496,6 +513,12 @@ $("visionneuse").onclick = (e) => { if (e.target.id === "visionneuse") $("vision
   if (data.session) {
     const { data: ok } = await sb.rpc("acces_complet");
     if (ok) return ouvrirAppli();
+    // Page rechargée en pleine connexion : si le code mail était déjà validé, on reprend
+    // directement à l'étape Authenticator au lieu de tout recommencer.
+    const sid = await idSession();
+    if (sid && localStorage.getItem("mail_ok_session") === sid) {
+      try { return await etapeAuthenticator(); } catch {}
+    }
     await sb.auth.signOut().catch(() => {});
   }
   ecran("e-connexion");
