@@ -1,7 +1,7 @@
 {
-  "name": "Images reçues",
-  "short_name": "Images",
-  "description": "Voir les images collées, les marquer terminées et les ranger en sections.",
+  "name": "Laposte Referral Code Manager",
+  "short_name": "LRCM",
+  "description": "Voir les codes de parrainages disponibles, les marquer terminées, et les ranger en sections.",
   "lang": "fr",
   "id": "./",
   "start_url": "./",
