@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Images reçues</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --txt:#1f2328; --muted:#6b7280; --accent:#2563eb; --ok:#15803d; --err:#b91c1c; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--txt); }
+  .cache { display:none !important; }
+  .centre { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .carte { background:var(--card); width:100%; max-width:420px; border-radius:14px; padding:26px; box-shadow:0 4px 24px rgba(0,0,0,.07); }
+  h1 { margin:0 0 6px; font-size:1.3rem; } h2 { font-size:1.05rem; margin:0 0 10px; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:.93rem; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 5px; }
+  input[type=text], input[type=email], input[type=password], input[type=tel] {
+    width:100%; padding:11px; border:1px solid #d1d5db; border-radius:8px; font:inherit; }
+  input.code { font-size:1.5rem; letter-spacing:.4em; text-align:center; }
+  button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid #d1d5db; background:#fff; padding:9px 14px; }
+  button.prim { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; width:100%; padding:12px; margin-top:16px; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.lien { border:none; background:none; color:var(--accent); padding:6px 0; margin-top:12px; }
+  .msg { margin-top:12px; min-height:1.3em; font-size:.92rem; } .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  .qr { display:flex; justify-content:center; margin:12px 0; } .qr img { width:200px; height:200px; background:#fff; }
+  .secret { font-family:ui-monospace,monospace; background:#f3f4f6; padding:8px; border-radius:6px; word-break:break-all; font-size:.9rem; user-select:all; }
+  ol.etapes { padding-left:20px; color:var(--muted); font-size:.9rem; } ol.etapes li { margin:4px 0; }
+
+  /* --- appli --- */
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px;
+           display:flex; align-items:center; gap:10px; }
+  header .titre { font-weight:700; flex:1; } header .qui { color:var(--muted); font-size:.9rem; }
+  nav { display:flex; gap:6px; padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav button { border-radius:999px; white-space:nowrap; } nav button.actif { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { padding:16px; max-width:1200px; margin:0 auto; }
+  .barre { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
+  .barre input[type=text] { width:auto; flex:1; min-width:160px; padding:9px; }
+  .grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+  .img { background:var(--card); border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.06); display:flex; flex-direction:column; position:relative; }
+  .img .vignette { aspect-ratio:4/3; background:#e5e7eb center/contain no-repeat; cursor:zoom-in; }
+  .img .infos { padding:10px; display:flex; flex-direction:column; gap:8px; font-size:.85rem; color:var(--muted); }
+  .img .actions { display:flex; gap:6px; flex-wrap:wrap; } .img .actions button { flex:1; padding:7px; font-size:.85rem; }
+  .img .coche { position:absolute; top:8px; left:8px; width:24px; height:24px; accent-color:var(--accent); }
+  .img.choisie { outline:3px solid var(--accent); }
+  .vide { color:var(--muted); text-align:center; padding:40px 10px; }
+  .section { background:var(--card); border-radius:12px; padding:14px; margin-bottom:14px; box-shadow:0 2px 10px rgba(0,0,0,.05); }
+  .section .tete { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .section .tete .nom { font-weight:700; flex:1; cursor:pointer; }
+  .section .grille { margin-top:12px; }
+  .badge { background:#eef2ff; color:var(--accent); border-radius:999px; padding:1px 8px; font-size:.8rem; margin-left:4px; }
+  #visionneuse { position:fixed; inset:0; background:rgba(0,0,0,.88); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:12px; }
+  #visionneuse img { max-width:100%; max-height:82vh; border-radius:6px; }
+  #visionneuse .boutons { display:flex; gap:8px; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; padding:10px 16px; border-radius:8px; z-index:30; font-size:.92rem; }
+</style>
+</head>
+<body>
+
+<!-- ================= CONNEXION : étape 1 (mail + mot de passe) ================= -->
+<div id="e-connexion" class="centre cache"><div class="carte">
+  <h1>Images reçues</h1>
+  <p class="sub">Connexion en 3 étapes : mot de passe, code par mail, code Authenticator.</p>
+  <form id="f-connexion">
+    <label for="c-email">Adresse mail</label>
+    <input type="email" id="c-email" autocomplete="username" required>
+    <label for="c-mdp">Mot de passe</label>
+    <input type="password" id="c-mdp" autocomplete="current-password" required>
+    <button class="prim" type="submit">Continuer</button>
+  </form>
+  <div class="msg" id="m-connexion"></div>
+  <button class="lien" id="vers-inscription">Pas encore de compte ? Créer un compte</button>
+</div></div>
+
+<!-- ================= CONNEXION : étape 2 (code mail) ================= -->
+<div id="e-code-mail" class="centre cache"><div class="carte">
+  <h1>Code reçu par mail</h1>
+  <p class="sub">Un code à 6 chiffres vient d'être envoyé à <b id="cm-adresse"></b>. Regarde aussi dans les spams.</p>
+  <form id="f-code-mail">
+    <input type="tel" inputmode="numeric" maxlength="6" class="code" id="cm-code" autocomplete="one-time-code" required>
+    <button class="prim" type="submit">Valider</button>
+  </form>
+  <div class="msg" id="m-code-mail"></div>
+  <button class="lien" id="cm-renvoyer">Renvoyer un code</button><br>
+  <button class="lien" data-annuler>Annuler</button>
+</div></div>
+
+<!-- ================= CONNEXION : étape 3 (Authenticator) ================= -->
+<div id="e-totp" class="centre cache"><div class="carte">
+  <h1>Code Authenticator</h1>
+  <p class="sub">Ouvre Microsoft Authenticator et tape le code à 6 chiffres affiché pour cette appli.</p>
+  <form id="f-totp">
+    <input type="tel" inputmode="numeric" maxlength="6" class="code" id="t-code" autocomplete="one-time-code" required>
+    <button class="prim" type="submit">Se connecter</button>
+  </form>
+  <div class="msg" id="m-totp"></div>
+  <button class="lien" data-annuler>Annuler</button>
+</div></div>
+
+<!-- ================= PREMIÈRE CONNEXION : ajouter à Authenticator ================= -->
+<div id="e-enrol" class="centre cache"><div class="carte">
+  <h1>Ajouter à Microsoft Authenticator</h1>
+  <ol class="etapes">
+    <li>Ouvre Microsoft Authenticator sur ton téléphone.</li>
+    <li>Appuie sur <b>+</b> puis <b>Autre compte (Google, Facebook, etc.)</b>.</li>
+    <li>Scanne ce QR code. Si tu es sur le même téléphone, choisis plutôt « Entrer le code manuellement » et copie la clé ci-dessous.</li>
+    <li>Tape le code à 6 chiffres affiché dans Authenticator.</li>
+  </ol>
+  <div class="qr"><img id="en-qr" alt="QR code à scanner"></div>
+  <label>Clé à saisir manuellement</label>
+  <div class="secret" id="en-secret"></div>
+  <form id="f-enrol">
+    <label for="en-code">Code affiché dans Authenticator</label>
+    <input type="tel" inputmode="numeric" maxlength="6" class="code" id="en-code" required>
+    <button class="prim" type="submit">Valider et terminer</button>
+  </form>
+  <div class="msg" id="m-enrol"></div>
+  <button class="lien" data-annuler>Annuler</button>
+</div></div>
+
+<!-- ================= INSCRIPTION ================= -->
+<div id="e-inscription" class="centre cache"><div class="carte">
+  <h1>Créer un compte</h1>
+  <form id="f-insc-1">
+    <p class="sub">Étape 1 : indique ton prénom et ton nom, puis demande le code d'inscription. Il est envoyé par SMS au responsable de l'appli, qui te le transmettra.</p>
+    <label for="i-prenom">Prénom</label>
+    <input type="text" id="i-prenom" autocomplete="given-name" maxlength="50" required>
+    <label for="i-nom">Nom</label>
+    <input type="text" id="i-nom" autocomplete="family-name" maxlength="50" required>
+    <button class="prim" type="submit">Demander le code par SMS</button>
+  </form>
+  <form id="f-insc-2" class="cache">
+    <p class="sub">Étape 2 : tape le code reçu par SMS, puis choisis ton mail et ton mot de passe.</p>
+    <label for="i-code">Code SMS</label>
+    <input type="tel" inputmode="numeric" maxlength="6" class="code" id="i-code" required>
+    <label for="i-email">Adresse mail</label>
+    <input type="email" id="i-email" autocomplete="username" required>
+    <label for="i-mdp">Mot de passe (10 caractères minimum)</label>
+    <input type="password" id="i-mdp" autocomplete="new-password" minlength="10" required>
+    <label for="i-mdp2">Retape le mot de passe</label>
+    <input type="password" id="i-mdp2" autocomplete="new-password" minlength="10" required>
+    <button class="prim" type="submit">Créer mon compte</button>
+    <button class="lien" type="button" id="i-redemander">Je n'ai pas reçu de code</button>
+  </form>
+  <div class="msg" id="m-inscription"></div>
+  <button class="lien" id="vers-connexion">J'ai déjà un compte</button>
+</div></div>
+
+<!-- ================= APPLI ================= -->
+<div id="e-appli" class="cache">
+  <header>
+    <span class="titre">Images reçues</span>
+    <span class="qui" id="a-qui"></span>
+    <button id="a-rafraichir" title="Rafraîchir">⟳</button>
+    <button id="a-deconnexion">Déconnexion</button>
+  </header>
+  <nav>
+    <button data-onglet="atraiter" class="actif">À traiter <span class="badge" id="n-atraiter">0</span></button>
+    <button data-onglet="terminees">Terminées <span class="badge" id="n-terminees">0</span></button>
+    <button data-onglet="sections">Sections <span class="badge" id="n-sections">0</span></button>
+  </nav>
+  <main>
+    <section id="o-atraiter"></section>
+    <section id="o-terminees" class="cache"></section>
+    <section id="o-sections" class="cache"></section>
+  </main>
+</div>
+
+<div id="visionneuse" class="cache">
+  <img id="v-img" alt="">
+  <div class="boutons">
+    <a id="v-telecharger" download><button>Télécharger</button></a>
+    <button id="v-fermer">Fermer</button>
+  </div>
+</div>
+<div id="toast" class="cache"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// =====================================================================
+//  RÉGLAGES : à remplir avec les infos de TON projet Supabase
+//  (Supabase > Project Settings > API Keys). Ces deux valeurs sont
+//  publiques par nature, elles peuvent être dans le code.
+// =====================================================================
+const SUPABASE_URL = "https://hqdlvmvfogrgmkyyskdq.supabase.co";
+const SUPABASE_CLE = "sb_publishable_NgNnbZ_Cy4bk-xMi2aCyqw_FKH6lml1";
+const NOM_DANS_AUTHENTICATOR = "Images reçues";
+// =====================================================================
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_CLE);
+const API = SUPABASE_URL + "/functions/v1/api";
+const $ = (id) => document.getElementById(id);
+const ECRANS = ["e-connexion", "e-code-mail", "e-totp", "e-enrol", "e-inscription", "e-appli"];
+
+function ecran(id) { ECRANS.forEach((e) => $(e).classList.toggle("cache", e !== id)); window.scrollTo(0, 0); }
+function msg(id, texte, cls = "err") { $(id).textContent = texte || ""; $(id).className = "msg " + (texte ? cls : ""); }
+function toast(texte) { const t = $("toast"); t.textContent = texte; t.classList.remove("cache"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("cache"), 2500); }
+function occupe(form, oui) { form.querySelectorAll("button").forEach((b) => b.disabled = oui); }
+
+async function api(action, body = {}, avecSession = false) {
+  const headers = { "Content-Type": "application/json", apikey: SUPABASE_CLE };
+  if (avecSession) {
+    const { data } = await sb.auth.getSession();
+    if (data.session) headers.Authorization = "Bearer " + data.session.access_token;
+  }
+  let r;
+  try { r = await fetch(API + "?action=" + action, { method: "POST", headers, body: JSON.stringify(body) }); }
+  catch { throw new Error("Pas de connexion internet ?"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erreur || "Erreur " + r.status);
+  return j;
+}
+
+async function quitter() { arreterRafraichissement(); await sb.auth.signOut().catch(() => {}); ecran("e-connexion"); }
+document.querySelectorAll("[data-annuler]").forEach((b) => b.addEventListener("click", quitter));
+
+// ------------------------- INSCRIPTION -------------------------
+$("vers-inscription").onclick = () => { msg("m-inscription", ""); $("f-insc-1").classList.remove("cache"); $("f-insc-2").classList.add("cache"); ecran("e-inscription"); };
+$("vers-connexion").onclick = () => ecran("e-connexion");
+$("i-redemander").onclick = () => { $("f-insc-2").classList.add("cache"); $("f-insc-1").classList.remove("cache"); msg("m-inscription", ""); };
+
+$("f-insc-1").onsubmit = async (e) => {
+  e.preventDefault(); occupe(e.target, true); msg("m-inscription", "Envoi du SMS…", "");
+  try {
+    await api("demander-code-sms", { prenom: $("i-prenom").value, nom: $("i-nom").value });
+    $("f-insc-1").classList.add("cache"); $("f-insc-2").classList.remove("cache");
+    msg("m-inscription", "Code envoyé. Demande-le au responsable de l'appli.", "ok");
+  } catch (err) { msg("m-inscription", err.message); }
+  occupe(e.target, false);
+};
+
+$("f-insc-2").onsubmit = async (e) => {
+  e.preventDefault();
+  if ($("i-mdp").value !== $("i-mdp2").value) return msg("m-inscription", "Les deux mots de passe ne sont pas identiques.");
+  occupe(e.target, true); msg("m-inscription", "Création du compte…", "");
+  try {
+    await api("creer-compte", { code: $("i-code").value, email: $("i-email").value, password: $("i-mdp").value });
+    msg("m-inscription", "");
+    $("c-email").value = $("i-email").value; $("c-mdp").value = $("i-mdp").value;
+    await connexionMotDePasse($("i-email").value, $("i-mdp").value);   // enchaîne sur la connexion
+  } catch (err) { msg("m-inscription", err.message); }
+  occupe(e.target, false);
+};
+
+// ------------------------- CONNEXION -------------------------
+async function connexionMotDePasse(email, mdp) {
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: mdp });
+  if (error) throw new Error(/invalid/i.test(error.message) ? "Mail ou mot de passe incorrect." : error.message);
+  const r = await api("envoyer-code-mail", {}, true);
+  $("cm-adresse").textContent = r.email; $("cm-code").value = ""; msg("m-code-mail", "");
+  ecran("e-code-mail"); $("cm-code").focus();
+}
+
+$("f-connexion").onsubmit = async (e) => {
+  e.preventDefault(); occupe(e.target, true); msg("m-connexion", "Connexion…", "");
+  try { await connexionMotDePasse($("c-email").value, $("c-mdp").value); msg("m-connexion", ""); }
+  catch (err) { msg("m-connexion", err.message); await sb.auth.signOut().catch(() => {}); }
+  occupe(e.target, false);
+};
+
+$("cm-renvoyer").onclick = async () => {
+  try { await api("envoyer-code-mail", {}, true); msg("m-code-mail", "Nouveau code envoyé.", "ok"); }
+  catch (err) { msg("m-code-mail", err.message); }
+};
+
+$("f-code-mail").onsubmit = async (e) => {
+  e.preventDefault(); occupe(e.target, true);
+  try {
+    await api("verifier-code-mail", { code: $("cm-code").value }, true);
+    await etapeAuthenticator();
+  } catch (err) { msg("m-code-mail", err.message); }
+  occupe(e.target, false);
+};
+
+let facteurId = null;
+async function etapeAuthenticator() {
+  const { data, error } = await sb.auth.mfa.listFactors();
+  if (error) throw error;
+  const valide = (data.totp || []).find((f) => f.status === "verified");
+  if (valide) {
+    facteurId = valide.id; $("t-code").value = ""; msg("m-totp", "");
+    ecran("e-totp"); $("t-code").focus(); return;
+  }
+  // Première connexion : on retire les essais d'ajout non terminés, puis on en crée un
+  for (const f of (data.all || [])) if (f.factor_type === "totp" && f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id });
+  const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Authenticator " + Date.now(), issuer: NOM_DANS_AUTHENTICATOR });
+  if (r.error) throw r.error;
+  facteurId = r.data.id;
+  $("en-qr").src = r.data.totp.qr_code;
+  $("en-secret").textContent = r.data.totp.secret;
+  $("en-code").value = ""; msg("m-enrol", "");
+  ecran("e-enrol");
+}
+
+async function verifierTotp(code, idMsg) {
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: facteurId, code: code.trim() });
+  if (error) return msg(idMsg, /invalid|expired/i.test(error.message) ? "Code incorrect, réessaie avec le code actuel." : error.message);
+  await ouvrirAppli();
+}
+$("f-totp").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("t-code").value, "m-totp").catch((err) => msg("m-totp", err.message)); occupe(e.target, false); };
+$("f-enrol").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("en-code").value, "m-enrol").catch((err) => msg("m-enrol", err.message)); occupe(e.target, false); };
+
+$("a-deconnexion").onclick = quitter;
+
+// ------------------------- APPLI -------------------------
+let images = [], sections = [], urls = {}, ongletActif = "atraiter";
+const choisies = new Set();
+let minuteur = null;
+
+async function ouvrirAppli() {
+  const { data: ok } = await sb.rpc("acces_complet");
+  if (!ok) { await quitter(); msg("m-connexion", "Connexion incomplète, recommence."); return; }
+  const { data } = await sb.auth.getUser();
+  const m = data.user?.user_metadata || {};
+  $("a-qui").textContent = [m.prenom, m.nom].filter(Boolean).join(" ");
+  ecran("e-appli");
+  await charger();
+  arreterRafraichissement();
+  minuteur = setInterval(() => { if (!document.hidden) charger(true); }, 30000);
+}
+function arreterRafraichissement() { if (minuteur) clearInterval(minuteur); minuteur = null; }
+
+async function charger(silencieux = false) {
+  const [ri, rs] = await Promise.all([
+    sb.from("images").select("*").order("created_at", { ascending: false }),
+    sb.from("sections").select("*").order("created_at", { ascending: false }),
+  ]);
+  if (ri.error || rs.error) { if (!silencieux) toast("Chargement impossible."); return; }
+  images = ri.data; sections = rs.data;
+  // Liens temporaires (1 h) vers les fichiers, seulement pour ceux qu'on n'a pas encore
+  const manquants = images.map((i) => i.chemin).filter((c) => !urls[c]);
+  for (let k = 0; k < manquants.length; k += 100) {
+    const { data } = await sb.storage.from("images").createSignedUrls(manquants.slice(k, k + 100), 3600);
+    (data || []).forEach((d) => { if (d.signedUrl) urls[d.path] = d.signedUrl; });
+  }
+  afficher();
+}
+setInterval(() => { urls = {}; }, 50 * 60 * 1000);   // renouvelle les liens avant leur expiration
+$("a-rafraichir").onclick = () => charger();
+
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  ongletActif = b.dataset.onglet;
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("actif", x === b));
+  ["atraiter", "terminees", "sections"].forEach((o) => $("o-" + o).classList.toggle("cache", o !== ongletActif));
+});
+
+const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function carte(img, mode) {
+  const d = document.createElement("div");
+  d.className = "img" + (choisies.has(img.id) ? " choisie" : "");
+  const url = urls[img.chemin] || "";
+  let boutons = "";
+  if (mode === "atraiter") boutons = `<button data-act="terminer">✓ Terminé</button>`;
+  if (mode === "terminees") boutons = `<button data-act="reouvrir">↺ À traiter</button>`;
+  if (mode === "section") boutons = `<button data-act="sortir">Retirer de la section</button><button data-act="reouvrir">↺ À traiter</button>`;
+  d.innerHTML = `
+    ${mode === "terminees" ? `<input type="checkbox" class="coche" ${choisies.has(img.id) ? "checked" : ""} title="Sélectionner">` : ""}
+    <div class="vignette" style="background-image:url('${url}')"></div>
+    <div class="infos">
+      <span>Reçue le ${fmt.format(new Date(img.created_at))}${img.termine_le ? `<br>Terminée le ${fmt.format(new Date(img.termine_le))}` : ""}</span>
+      <div class="actions">${boutons}</div>
+    </div>`;
+  d.querySelector(".vignette").onclick = () => voir(img);
+  const coche = d.querySelector(".coche");
+  if (coche) coche.onchange = () => { coche.checked ? choisies.add(img.id) : choisies.delete(img.id); afficher(); };
+  d.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => action(img, b.dataset.act));
+  return d;
+}
+
+async function modifier(ids, champs, texteOk) {
+  const { error } = await sb.from("images").update(champs).in("id", ids);
+  if (error) return toast("Erreur : " + error.message);
+  images.forEach((i) => { if (ids.includes(i.id)) Object.assign(i, champs); });
+  if (texteOk) toast(texteOk);
+  afficher();
+}
+
+function action(img, act) {
+  if (act === "terminer") modifier([img.id], { termine: true, termine_le: new Date().toISOString() }, "Marquée terminée");
+  if (act === "reouvrir") modifier([img.id], { termine: false, termine_le: null, section_id: null }, "Remise à traiter");
+  if (act === "sortir") modifier([img.id], { section_id: null }, "Retirée de la section");
+}
+
+function afficher() {
+  const aTraiter = images.filter((i) => !i.termine);
+  const terminees = images.filter((i) => i.termine && !i.section_id);
+  [...choisies].forEach((id) => { if (!terminees.some((i) => i.id === id)) choisies.delete(id); });
+  $("n-atraiter").textContent = aTraiter.length;
+  $("n-terminees").textContent = terminees.length;
+  $("n-sections").textContent = sections.length;
+
+  // À traiter
+  const oa = $("o-atraiter"); oa.innerHTML = "";
+  if (!aTraiter.length) oa.innerHTML = `<div class="vide">Aucune image à traiter 🎉</div>`;
+  else { const g = document.createElement("div"); g.className = "grille"; aTraiter.forEach((i) => g.appendChild(carte(i, "atraiter"))); oa.appendChild(g); }
+
+  // Terminées (pas encore rangées)
+  const ot = $("o-terminees"); ot.innerHTML = "";
+  if (!terminees.length) ot.innerHTML = `<div class="vide">Aucune image terminée hors section.</div>`;
+  else {
+    const barre = document.createElement("div"); barre.className = "barre";
+    const n = choisies.size;
+    barre.innerHTML = `
+      <button data-b="tout">${n === terminees.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
+      <span style="color:var(--muted)">${n} sélectionnée(s)</span>
+      <input type="text" id="b-nom" maxlength="80" placeholder="Nom de la nouvelle section">
+      <button data-b="creer" ${n ? "" : "disabled"}>Créer la section</button>
+      ${sections.length ? `<select id="b-existante"><option value="">Ajouter à une section…</option>${sections.map((s) => `<option value="${s.id}">${esc(s.nom)}</option>`).join("")}</select>` : ""}`;
+    barre.querySelector('[data-b="tout"]').onclick = () => { if (n === terminees.length) choisies.clear(); else terminees.forEach((i) => choisies.add(i.id)); afficher(); };
+    barre.querySelector('[data-b="creer"]').onclick = creerSection;
+    const sel = barre.querySelector("#b-existante");
+    if (sel) sel.onchange = () => { if (!sel.value) return; if (!choisies.size) { sel.value = ""; return toast("Sélectionne d'abord des images."); } ranger(sel.value); };
+    ot.appendChild(barre);
+    const g = document.createElement("div"); g.className = "grille"; terminees.forEach((i) => g.appendChild(carte(i, "terminees"))); ot.appendChild(g);
+  }
+
+  // Sections
+  const os = $("o-sections"); os.innerHTML = "";
+  if (!sections.length) os.innerHTML = `<div class="vide">Pas encore de section. Dans « Terminées », coche des images puis crée une section.</div>`;
+  sections.forEach((s) => {
+    const contenu = images.filter((i) => i.section_id === s.id);
+    const bloc = document.createElement("div"); bloc.className = "section";
+    bloc.innerHTML = `<div class="tete"><span class="nom">▸ ${esc(s.nom)} <span class="badge">${contenu.length}</span></span>
+      <button data-s="renommer">Renommer</button><button data-s="dissoudre">Supprimer la section</button></div>`;
+    const g = document.createElement("div"); g.className = "grille cache";
+    contenu.forEach((i) => g.appendChild(carte(i, "section")));
+    if (!contenu.length) g.innerHTML = `<div class="vide">Section vide.</div>`;
+    bloc.appendChild(g);
+    const nomEl = bloc.querySelector(".nom");
+    if (sectionsOuvertes.has(s.id)) { g.classList.remove("cache"); nomEl.firstChild.textContent = "▾ " + s.nom + " "; }
+    nomEl.onclick = () => { sectionsOuvertes.has(s.id) ? sectionsOuvertes.delete(s.id) : sectionsOuvertes.add(s.id); afficher(); };
+    bloc.querySelector('[data-s="renommer"]').onclick = () => renommer(s, bloc);
+    bloc.querySelector('[data-s="dissoudre"]').onclick = (ev) => dissoudre(s, ev.target);
+    os.appendChild(bloc);
+  });
+}
+const sectionsOuvertes = new Set();
+
+async function creerSection() {
+  const nom = ($("b-nom").value || "").trim();
+  if (!nom) return toast("Donne un nom à la section.");
+  if (!choisies.size) return toast("Sélectionne d'abord des images.");
+  const { data, error } = await sb.from("sections").insert({ nom }).select().single();
+  if (error) return toast("Erreur : " + error.message);
+  sections.unshift(data);
+  await ranger(data.id);
+}
+async function ranger(sectionId) {
+  const ids = [...choisies]; choisies.clear();
+  const s = sections.find((x) => x.id === sectionId);
+  await modifier(ids, { section_id: sectionId }, `${ids.length} image(s) rangée(s) dans « ${s ? s.nom : "la section"} »`);
+}
+
+function renommer(s, bloc) {
+  const tete = bloc.querySelector(".tete");
+  tete.innerHTML = `<input type="text" maxlength="80" style="flex:1;padding:8px;border:1px solid #d1d5db;border-radius:8px;font:inherit">
+    <button data-r="ok">Enregistrer</button><button data-r="annuler">Annuler</button>`;
+  const champ = tete.querySelector("input"); champ.value = s.nom; champ.focus();
+  tete.querySelector('[data-r="annuler"]').onclick = afficher;
+  tete.querySelector('[data-r="ok"]').onclick = async () => {
+    const nom = champ.value.trim(); if (!nom) return;
+    const { error } = await sb.from("sections").update({ nom }).eq("id", s.id);
+    if (error) return toast("Erreur : " + error.message);
+    s.nom = nom; toast("Section renommée"); afficher();
+  };
+}
+
+async function dissoudre(s, bouton) {
+  // Double appui pour confirmer (pas de fenêtre "confirm" qui bloque dans l'APK)
+  if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Appuie encore pour confirmer"; setTimeout(() => { bouton.dataset.sur = ""; bouton.textContent = "Supprimer la section"; }, 4000); return; }
+  const { error } = await sb.from("sections").delete().eq("id", s.id);
+  if (error) return toast("Erreur : " + error.message);
+  sections = sections.filter((x) => x.id !== s.id);
+  images.forEach((i) => { if (i.section_id === s.id) i.section_id = null; });
+  toast("Section supprimée (ses images sont revenues dans « Terminées »)"); afficher();
+}
+
+function voir(img) {
+  const url = urls[img.chemin]; if (!url) return;
+  $("v-img").src = url;
+  $("v-telecharger").href = url + "&download=" + encodeURIComponent(img.chemin.split("/").pop());
+  $("visionneuse").classList.remove("cache");
+}
+$("v-fermer").onclick = () => $("visionneuse").classList.add("cache");
+$("visionneuse").onclick = (e) => { if (e.target.id === "visionneuse") $("visionneuse").classList.add("cache"); };
+
+// ------------------------- DÉMARRAGE -------------------------
+(async () => {
+  if (SUPABASE_URL.includes("VOTRE-PROJET")) { ecran("e-connexion"); msg("m-connexion", "Appli pas encore configurée : remplis SUPABASE_URL et SUPABASE_CLE dans index.html."); return; }
+  const { data } = await sb.auth.getSession();
+  if (data.session) {
+    const { data: ok } = await sb.rpc("acces_complet");
+    if (ok) return ouvrirAppli();
+    await sb.auth.signOut().catch(() => {});
+  }
+  ecran("e-connexion");
+})();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
