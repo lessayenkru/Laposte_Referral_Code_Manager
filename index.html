@@ -55,7 +55,60 @@
   #visionneuse { position:fixed; inset:0; background:rgba(0,0,0,.88); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:12px; }
   #visionneuse img { max-width:100%; max-height:82vh; border-radius:6px; }
   #visionneuse .boutons { display:flex; gap:8px; }
-  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; padding:10px 16px; border-radius:8px; z-index:30; font-size:.92rem; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; padding:10px 16px; border-radius:8px; z-index:30; font-size:.92rem;
+           display:flex; align-items:center; gap:14px; max-width:calc(100% - 32px); }
+
+  /* ================= ANIMATIONS ================= */
+  /* Onglets : pastille bleue qui glisse */
+  nav { position:relative; }
+  nav button { position:relative; z-index:1; background:transparent; transition:color .2s; }
+  nav button.actif { background:transparent; border-color:transparent; }
+  nav button.actif .badge { background:rgba(255,255,255,.25); color:#fff; }
+  #pastille { position:absolute; top:10px; height:0; left:0; width:0; border-radius:999px; background:var(--accent); z-index:0; pointer-events:none; }
+  #pastille.prete { transition:left .25s cubic-bezier(.3,.7,.3,1), width .25s cubic-bezier(.3,.7,.3,1); }
+
+  /* Vignettes : reflet pendant le chargement */
+  .img .vignette.charge { background-image:linear-gradient(100deg,#e5e7eb 30%,#f3f4f6 50%,#e5e7eb 70%) !important;
+                          background-size:200% 100% !important; animation:reflet 1.2s linear infinite; }
+  @keyframes reflet { from { background-position:100% 0; } to { background-position:-100% 0; } }
+  .img .vignette.erreur { position:relative; }
+  .img .vignette.erreur::after { content:"Image indisponible"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; color:var(--muted); }
+
+  /* Carte qui s'en va (terminée, rangée, supprimée...) */
+  .img { transition:opacity .2s, transform .2s; }
+  .img.sort { opacity:0; transform:scale(.92); }
+
+  /* Boutons principaux : roue de chargement + secousse en cas d'erreur */
+  button.prim { position:relative; }
+  button.prim.charge { color:transparent; }
+  button.prim.charge::after { content:""; position:absolute; left:50%; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px;
+                              border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:tourne .7s linear infinite; }
+  @keyframes tourne { to { transform:rotate(360deg); } }
+  button.prim.secoue { animation:secoue .35s; }
+  @keyframes secoue { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
+
+  /* Bouton supprimer : maintien du clic (PC) ou double appui (téléphone) */
+  :root { --maintien:800ms; }
+  button.suppr { position:relative; overflow:hidden; color:var(--err); }
+  button.suppr::before { content:""; position:absolute; inset:0; background:rgba(185,28,28,.18); transform:scaleX(0); transform-origin:left; pointer-events:none; }
+  button.suppr.maintien::before { transform:scaleX(1); transition:transform var(--maintien) linear; }
+  button.suppr.arme { background:var(--err); border-color:var(--err); color:#fff; }
+  .img .actions button.suppr { flex:0 0 auto; }
+
+  /* Toast : arrive par le bas, bouton Annuler */
+  #toast:not(.cache) { animation:monte .2s ease-out; }
+  @keyframes monte { from { opacity:0; transform:translate(-50%,10px); } }
+  #toast button { background:none; border:none; color:#93c5fd; font-weight:700; padding:2px 0; }
+
+  /* Visionneuse : l'image grandit depuis sa vignette */
+  ::view-transition-group(photo) { animation-duration:.28s; animation-timing-function:cubic-bezier(.3,.7,.3,1); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration:.2s; }
+
+  /* Personnes que les animations gênent : on coupe tout (sauf la jauge de maintien, qui sert d'indication) */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    button.suppr.maintien::before { transition-duration:var(--maintien) !important; }
+  }
 </style>
 </head>
 <body>
@@ -158,6 +211,7 @@
     <button id="a-deconnexion">Déconnexion</button>
   </header>
   <nav>
+    <span id="pastille"></span>
     <button data-onglet="atraiter" class="actif">À traiter <span class="badge" id="n-atraiter">0</span></button>
     <button data-onglet="terminees">Terminées <span class="badge" id="n-terminees">0</span></button>
     <button data-onglet="sections">Sections <span class="badge" id="n-sections">0</span></button>
@@ -176,7 +230,7 @@
     <button id="v-fermer">Fermer</button>
   </div>
 </div>
-<div id="toast" class="cache"></div>
+<div id="toast" class="cache" role="status"><span id="t-texte"></span><button id="t-action" class="cache"></button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -196,9 +250,33 @@ const $ = (id) => document.getElementById(id);
 const ECRANS = ["e-connexion", "e-code-mail", "e-totp", "e-enrol", "e-inscription", "e-appli"];
 
 function ecran(id) { ECRANS.forEach((e) => $(e).classList.toggle("cache", e !== id)); window.scrollTo(0, 0); }
-function msg(id, texte, cls = "err") { $(id).textContent = texte || ""; $(id).className = "msg " + (texte ? cls : ""); }
-function toast(texte) { const t = $("toast"); t.textContent = texte; t.classList.remove("cache"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("cache"), 2500); }
-function occupe(form, oui) { form.querySelectorAll("button").forEach((b) => b.disabled = oui); }
+const reduit = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function msg(id, texte, cls = "err") {
+  $(id).textContent = texte || ""; $(id).className = "msg " + (texte ? cls : "");
+  // En cas d'erreur, le bouton principal de l'écran se secoue
+  if (texte && cls === "err") $(id).closest(".carte")?.querySelectorAll("form:not(.cache) button.prim").forEach((b) => {
+    b.classList.remove("secoue"); void b.offsetWidth; b.classList.add("secoue");
+  });
+}
+
+// toast("texte") ou toast("texte", { label: "Annuler", fn: () => ..., duree: 3000 })
+function toast(texte, action = null) {
+  const t = $("toast"), b = $("t-action");
+  $("t-texte").textContent = texte;
+  b.classList.toggle("cache", !action);
+  b.onclick = null;
+  if (action) { b.textContent = action.label; b.onclick = () => { t.classList.add("cache"); action.fn(); }; }
+  t.classList.remove("cache"); void t.offsetWidth;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("cache"), action?.duree || 2500);
+}
+
+// Pendant un appel réseau : boutons bloqués + roue de chargement dans le bouton principal
+function occupe(form, oui) {
+  form.querySelectorAll("button").forEach((b) => b.disabled = oui);
+  form.querySelector("button.prim")?.classList.toggle("charge", oui);
+}
 
 async function api(action, body = {}, avecSession = false) {
   const headers = { "Content-Type": "application/json", apikey: SUPABASE_CLE };
@@ -334,6 +412,7 @@ async function ouvrirAppli() {
   const m = data.user?.user_metadata || {};
   $("a-qui").textContent = [m.prenom, m.nom].filter(Boolean).join(" ");
   ecran("e-appli");
+  placerPastille();
   await charger();
   arreterRafraichissement();
   minuteur = setInterval(() => { if (!document.hidden) charger(true); }, 30000);
@@ -362,7 +441,24 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   ongletActif = b.dataset.onglet;
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("actif", x === b));
   ["atraiter", "terminees", "sections"].forEach((o) => $("o-" + o).classList.toggle("cache", o !== ongletActif));
+  placerPastille();
 });
+
+// Place la pastille bleue sous l'onglet actif (elle glisse grâce à la transition CSS)
+function placerPastille() {
+  const b = document.querySelector("nav button.actif"), p = $("pastille");
+  if (!b || !b.offsetWidth) return;                      // appli pas encore affichée
+  Object.assign(p.style, { left: b.offsetLeft + "px", top: b.offsetTop + "px", width: b.offsetWidth + "px", height: b.offsetHeight + "px" });
+  if (!p.classList.contains("prete")) requestAnimationFrame(() => p.classList.add("prete"));   // pas d'animation au 1er placement
+}
+addEventListener("resize", placerPastille);
+
+// Fait disparaître les cartes concernées avant de redessiner la liste
+async function sortieCartes(ids) {
+  let vu = false;
+  ids.forEach((id) => document.querySelectorAll(`.img[data-id="${CSS.escape(String(id))}"]`).forEach((c) => { c.classList.add("sort"); vu = true; }));
+  if (vu && !reduit()) await attendre(200);
+}
 
 const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -370,42 +466,132 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 function carte(img, mode) {
   const d = document.createElement("div");
   d.className = "img" + (choisies.has(img.id) ? " choisie" : "");
+  d.dataset.id = img.id;
   const url = urls[img.chemin] || "";
   let boutons = "";
   if (mode === "atraiter") boutons = `<button data-act="terminer">✓ Terminé</button>`;
   if (mode === "terminees") boutons = `<button data-act="reouvrir">↺ À traiter</button>`;
   if (mode === "section") boutons = `<button data-act="sortir">Retirer de la section</button><button data-act="reouvrir">↺ À traiter</button>`;
+  boutons += `<button class="suppr" title="Supprimer (maintenir le clic sur ordinateur)" aria-label="Supprimer l'image">🗑</button>`;
   d.innerHTML = `
     ${mode === "terminees" ? `<input type="checkbox" class="coche" ${choisies.has(img.id) ? "checked" : ""} title="Sélectionner">` : ""}
-    <div class="vignette" style="background-image:url('${url}')"></div>
+    <div class="vignette"></div>
     <div class="infos">
       <span>Reçue le ${fmt.format(new Date(img.created_at))}${img.termine_le ? `<br>Terminée le ${fmt.format(new Date(img.termine_le))}` : ""}</span>
       <div class="actions">${boutons}</div>
     </div>`;
-  d.querySelector(".vignette").onclick = () => voir(img);
+  const v = d.querySelector(".vignette");
+  if (!url) v.classList.add("erreur");
+  else {
+    v.style.backgroundImage = `url('${url}')`;
+    // Reflet de chargement seulement si l'image n'est pas déjà en cache (sinon il clignoterait à chaque rafraîchissement)
+    const pre = new Image(); pre.src = url;
+    if (!pre.complete) {
+      v.classList.add("charge");
+      pre.onload = () => v.classList.remove("charge");
+      pre.onerror = () => { v.classList.remove("charge"); v.classList.add("erreur"); };
+    }
+  }
+  v.onclick = () => voir(img, v);
   const coche = d.querySelector(".coche");
   if (coche) coche.onchange = () => { coche.checked ? choisies.add(img.id) : choisies.delete(img.id); afficher(); };
   d.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => action(img, b.dataset.act));
+  brancherSupprimer(d.querySelector(".suppr"), () => lancerSuppression([img.id]));
   return d;
 }
 
-async function modifier(ids, champs, texteOk) {
+async function modifier(ids, champs, texteOk, annuler = null) {
+  await sortieCartes(ids);
   const { error } = await sb.from("images").update(champs).in("id", ids);
-  if (error) return toast("Erreur : " + error.message);
+  if (error) { toast("Erreur : " + error.message); return afficher(); }   // les cartes reviennent
   images.forEach((i) => { if (ids.includes(i.id)) Object.assign(i, champs); });
-  if (texteOk) toast(texteOk);
+  if (texteOk) toast(texteOk, annuler);
   afficher();
 }
 
 function action(img, act) {
-  if (act === "terminer") modifier([img.id], { termine: true, termine_le: new Date().toISOString() }, "Marquée terminée");
-  if (act === "reouvrir") modifier([img.id], { termine: false, termine_le: null, section_id: null }, "Remise à traiter");
-  if (act === "sortir") modifier([img.id], { section_id: null }, "Retirée de la section");
+  const avant = { termine: img.termine, termine_le: img.termine_le, section_id: img.section_id };
+  const annuler = { label: "Annuler", duree: 5000, fn: () => modifier([img.id], avant, "Action annulée") };
+  if (act === "terminer") modifier([img.id], { termine: true, termine_le: new Date().toISOString() }, "Marquée terminée", annuler);
+  if (act === "reouvrir") modifier([img.id], { termine: false, termine_le: null, section_id: null }, "Remise à traiter", annuler);
+  if (act === "sortir") modifier([img.id], { section_id: null }, "Retirée de la section", annuler);
+}
+
+// ------------------------- SUPPRESSION -------------------------
+// Ordinateur : maintenir le clic (ou Entrée / Espace) pendant 0,8 s.
+// Téléphone  : un appui → « Confirmer ? », un 2e appui dans les 3 s → suppression.
+// Dans les deux cas : la carte disparaît, et on a 3 s pour « Annuler » avant l'effacement réel.
+const MAINTIEN_MS = 800, DELAI_ANNULER = 3000;
+const enSuppression = new Set();      // ids cachés, en attente d'effacement
+let attente = null;                   // { ids, minuteur }
+
+function brancherSupprimer(bouton, faire) {
+  if (!bouton) return;
+  let minut = null, arme = null, type = "", texte = bouton.innerHTML;
+  const stop = (indice) => {
+    if (minut && indice) toast("Maintiens le clic pour supprimer.");
+    clearTimeout(minut); minut = null; bouton.classList.remove("maintien");
+  };
+  const debut = () => {
+    if (minut) return;
+    bouton.classList.add("maintien");
+    minut = setTimeout(() => { minut = null; bouton.classList.remove("maintien"); faire(); }, MAINTIEN_MS);
+  };
+  bouton.addEventListener("pointerdown", (e) => { type = e.pointerType; if (type !== "touch" && e.button === 0) debut(); });
+  bouton.addEventListener("pointerup", () => stop(true));
+  ["pointerleave", "pointercancel"].forEach((ev) => bouton.addEventListener(ev, () => stop(false)));
+  bouton.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); type = "clavier"; debut(); } });
+  bouton.addEventListener("keyup", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop(true); } });
+  bouton.addEventListener("contextmenu", (e) => e.preventDefault());   // pas de menu sur appui long
+  bouton.addEventListener("click", () => {
+    if (type !== "touch") return;                                      // sur ordinateur, seul le maintien compte
+    if (bouton.classList.contains("arme")) { clearTimeout(arme); faire(); return; }
+    bouton.classList.add("arme"); bouton.textContent = "Confirmer ?";
+    arme = setTimeout(() => { bouton.classList.remove("arme"); bouton.innerHTML = texte; }, 3000);
+  });
+}
+
+async function lancerSuppression(ids) {
+  ids = ids.filter((id) => !enSuppression.has(id));
+  if (!ids.length) return;
+  if (attente) { clearTimeout(attente.minuteur); effacer(attente.ids); }   // une suppression déjà en attente part tout de suite
+  await sortieCartes(ids);
+  ids.forEach((id) => { enSuppression.add(id); choisies.delete(id); });
+  afficher();
+  const lot = { ids };
+  lot.minuteur = setTimeout(() => { if (attente === lot) attente = null; effacer(ids); }, DELAI_ANNULER);
+  attente = lot;
+  toast(ids.length > 1 ? `${ids.length} images supprimées` : "Image supprimée", {
+    label: "Annuler", duree: DELAI_ANNULER,
+    fn: () => {
+      clearTimeout(lot.minuteur); if (attente === lot) attente = null;
+      ids.forEach((id) => enSuppression.delete(id)); afficher(); toast("Suppression annulée");
+    },
+  });
+}
+
+async function effacer(ids) {
+  const chemins = images.filter((i) => ids.includes(i.id)).map((i) => i.chemin);
+  // 1) les lignes (ce qu'on voit dans l'appli)
+  const { data, error } = await sb.from("images").delete().in("id", ids).select("id");
+  const parties = new Set((data || []).map((r) => r.id));
+  ids.forEach((id) => enSuppression.delete(id));
+  if (error || parties.size < ids.length) {
+    afficher();
+    return toast(error ? "Suppression impossible : " + error.message : "Certaines images n'ont pas pu être supprimées (droits ?).");
+  }
+  images = images.filter((i) => !parties.has(i.id));
+  chemins.forEach((c) => delete urls[c]);
+  afficher();
+  // 2) les fichiers dans le stockage
+  const r = await sb.storage.from("images").remove(chemins);
+  if (r.error || (r.data || []).length < chemins.length) toast("Images retirées, mais des fichiers sont restés dans le stockage.");
 }
 
 function afficher() {
-  const aTraiter = images.filter((i) => !i.termine);
-  const terminees = images.filter((i) => i.termine && !i.section_id);
+  const visibles = images.filter((i) => !enSuppression.has(i.id));
+  const aTraiter = visibles.filter((i) => !i.termine);
+  const terminees = visibles.filter((i) => i.termine && !i.section_id);
   [...choisies].forEach((id) => { if (!terminees.some((i) => i.id === id)) choisies.delete(id); });
   $("n-atraiter").textContent = aTraiter.length;
   $("n-terminees").textContent = terminees.length;
@@ -427,7 +613,9 @@ function afficher() {
       <span style="color:var(--muted)">${n} sélectionnée(s)</span>
       <input type="text" id="b-nom" maxlength="80" placeholder="Nom de la nouvelle section">
       <button data-b="creer" ${n ? "" : "disabled"}>Créer la section</button>
-      ${sections.length ? `<select id="b-existante"><option value="">Ajouter à une section…</option>${sections.map((s) => `<option value="${s.id}">${esc(s.nom)}</option>`).join("")}</select>` : ""}`;
+      ${sections.length ? `<select id="b-existante"><option value="">Ajouter à une section…</option>${sections.map((s) => `<option value="${s.id}">${esc(s.nom)}</option>`).join("")}</select>` : ""}
+      <button class="suppr" ${n ? "" : "disabled"} title="Maintenir le clic sur ordinateur">🗑 Supprimer la sélection</button>`;
+    brancherSupprimer(barre.querySelector(".suppr"), () => lancerSuppression([...choisies]));
     barre.querySelector('[data-b="tout"]').onclick = () => { if (n === terminees.length) choisies.clear(); else terminees.forEach((i) => choisies.add(i.id)); afficher(); };
     barre.querySelector('[data-b="creer"]').onclick = creerSection;
     const sel = barre.querySelector("#b-existante");
@@ -440,7 +628,7 @@ function afficher() {
   const os = $("o-sections"); os.innerHTML = "";
   if (!sections.length) os.innerHTML = `<div class="vide">Pas encore de section. Dans « Terminées », coche des images puis crée une section.</div>`;
   sections.forEach((s) => {
-    const contenu = images.filter((i) => i.section_id === s.id);
+    const contenu = visibles.filter((i) => i.section_id === s.id);
     const bloc = document.createElement("div"); bloc.className = "section";
     bloc.innerHTML = `<div class="tete"><span class="nom">▸ ${esc(s.nom)} <span class="badge">${contenu.length}</span></span>
       <button data-s="renommer">Renommer</button><button data-s="dissoudre">Supprimer la section</button></div>`;
@@ -455,6 +643,7 @@ function afficher() {
     bloc.querySelector('[data-s="dissoudre"]').onclick = (ev) => dissoudre(s, ev.target);
     os.appendChild(bloc);
   });
+  placerPastille();   // les compteurs changent la largeur des onglets
 }
 const sectionsOuvertes = new Set();
 
@@ -497,14 +686,40 @@ async function dissoudre(s, bouton) {
   toast("Section supprimée (ses images sont revenues dans « Terminées »)"); afficher();
 }
 
-function voir(img) {
+// Visionneuse : l'image grandit depuis sa vignette (View Transitions), sinon simple apparition
+let vueId = null;
+function transition(maj) {
+  if (!document.startViewTransition || reduit()) { maj(); return null; }
+  return document.startViewTransition(maj);
+}
+function voir(img, vignette) {
   const url = urls[img.chemin]; if (!url) return;
+  vueId = img.id;
   $("v-img").src = url;
   $("v-telecharger").href = url + "&download=" + encodeURIComponent(img.chemin.split("/").pop());
-  $("visionneuse").classList.remove("cache");
+  if (vignette) vignette.style.viewTransitionName = "photo";
+  const t = transition(() => {
+    if (vignette) vignette.style.viewTransitionName = "";
+    $("v-img").style.viewTransitionName = "photo";
+    $("visionneuse").classList.remove("cache");
+  });
+  (t ? t.finished : Promise.resolve()).finally(() => { $("v-img").style.viewTransitionName = ""; });
 }
-$("v-fermer").onclick = () => $("visionneuse").classList.add("cache");
-$("visionneuse").onclick = (e) => { if (e.target.id === "visionneuse") $("visionneuse").classList.add("cache"); };
+function fermerVisionneuse() {
+  if ($("visionneuse").classList.contains("cache")) return;
+  const v = document.querySelector(`.img[data-id="${CSS.escape(String(vueId))}"] .vignette`);
+  const visible = v && v.offsetParent;
+  if (visible) $("v-img").style.viewTransitionName = "photo";
+  const t = transition(() => {
+    $("v-img").style.viewTransitionName = "";
+    if (visible) v.style.viewTransitionName = "photo";
+    $("visionneuse").classList.add("cache");
+  });
+  (t ? t.finished : Promise.resolve()).finally(() => { if (v) v.style.viewTransitionName = ""; });
+}
+$("v-fermer").onclick = fermerVisionneuse;
+$("visionneuse").onclick = (e) => { if (e.target.id === "visionneuse") fermerVisionneuse(); };
+addEventListener("keydown", (e) => { if (e.key === "Escape") fermerVisionneuse(); });
 
 // ------------------------- DÉMARRAGE -------------------------
 (async () => {
