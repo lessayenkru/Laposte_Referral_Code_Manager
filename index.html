@@ -534,7 +534,7 @@ function action(img, act) {
 // Ordinateur : maintenir le clic (ou Entrée / Espace) pendant 0,8 s.
 // Téléphone  : un appui → « Confirmer ? », un 2e appui dans les 3 s → suppression.
 // Dans les deux cas : la carte disparaît, et on a 3 s pour « Annuler » avant l'effacement réel.
-const MAINTIEN_MS = 100, DELAI_ANNULER = 3000;
+const MAINTIEN_MS = 1280, DELAI_ANNULER = 3000;
 document.documentElement.style.setProperty("--maintien", MAINTIEN_MS + "ms");   // la jauge suit toujours ce réglage
 const enSuppression = new Set();      // ids cachés, en attente d'effacement
 const supprimees = new Set();         // ids déjà effacés (au cas où un rafraîchissement les ramènerait)
