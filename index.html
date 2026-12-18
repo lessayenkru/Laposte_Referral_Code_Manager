@@ -74,8 +74,24 @@
   .img .vignette.erreur { position:relative; }
   .img .vignette.erreur::after { content:"Image indisponible"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; color:var(--muted); }
 
+  /* Sections : la flèche pivote et le contenu se déplie en douceur */
+  .section .fleche { display:inline-block; width:1em; transition:transform .25s cubic-bezier(.3,.7,.3,1); }
+  .section.ouvert .fleche { transform:rotate(90deg); }
+  .section .depli { display:grid; grid-template-rows:0fr; transition:grid-template-rows .3s cubic-bezier(.3,.7,.3,1); }
+  .section.ouvert .depli { grid-template-rows:1fr; }
+  .section .depli-int { min-height:0; overflow:hidden; padding:0 8px; margin:0 -8px; }
+  .section .depli-int > * { margin-bottom:8px; }
+
+  /* Sélection : le contour bleu se resserre, la carte pulse, la case rebondit */
+  .img { outline:3px solid transparent; outline-offset:8px; }
+  .img.choisie { outline-color:var(--accent); outline-offset:0; }
+  .img.vient { animation:choix .3s ease-out; }
+  @keyframes choix { 35% { transform:scale(.965); } 100% { transform:scale(1); } }
+  .img .coche.vient { animation:pop .3s ease-out; }
+  @keyframes pop { 40% { transform:scale(1.3); } }
+
   /* Carte qui s'en va (terminée, rangée, supprimée...) */
-  .img { transition:opacity .2s, transform .2s; }
+  .img { transition:opacity .2s, transform .2s, outline-color .2s, outline-offset .25s cubic-bezier(.3,.7,.3,1); }
   .img.sort { opacity:0; transform:scale(.92); }
 
   /* Boutons principaux : roue de chargement + secousse en cas d'erreur */
@@ -109,9 +125,13 @@
   /* Appareil réglé sur « réduire les animations » : on garde des fondus doux, sans mouvement */
   @media (prefers-reduced-motion: reduce) {
     .img.sort { transform:none; }
+    .img, .img.choisie { outline-offset:0; }
+    .section .depli, .section .fleche { transition:none; }
+    .img.vient, .img .coche.vient { animation:none; }
     @keyframes monte { from { opacity:0; } }
     @keyframes descend { to { opacity:0; } }
-    button.prim.secoue { animation:none; }
+    button.prim.secoue { animation:alerte .6s; }
+    @keyframes alerte { 30%,70% { box-shadow:0 0 0 3px var(--err); } }
     .img .vignette.charge { animation:none; }
   }
 </style>
@@ -507,7 +527,7 @@ function carte(img, mode) {
   }
   v.onclick = () => voir(img, v);
   const coche = d.querySelector(".coche");
-  if (coche) coche.onchange = () => { coche.checked ? choisies.add(img.id) : choisies.delete(img.id); afficher(); };
+  if (coche) coche.onchange = () => { choisir(img.id, coche.checked); majBarre(); };
   d.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => action(img, b.dataset.act));
   brancherSupprimer(d.querySelector(".suppr"), () => lancerSuppression([img.id]));
   return d;
@@ -626,13 +646,17 @@ function afficher() {
     const n = choisies.size;
     barre.innerHTML = `
       <button data-b="tout">${n === terminees.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
-      <span style="color:var(--muted)">${n} sélectionnée(s)</span>
+      <span class="compte" style="color:var(--muted)">${n} sélectionnée(s)</span>
       <input type="text" id="b-nom" maxlength="80" placeholder="Nom de la nouvelle section">
       <button data-b="creer" ${n ? "" : "disabled"}>Créer la section</button>
       ${sections.length ? `<select id="b-existante"><option value="">Ajouter à une section…</option>${sections.map((s) => `<option value="${s.id}">${esc(s.nom)}</option>`).join("")}</select>` : ""}
       <button class="suppr" ${n ? "" : "disabled"} title="Maintenir le clic sur ordinateur">🗑 Supprimer la sélection</button>`;
     brancherSupprimer(barre.querySelector(".suppr"), () => lancerSuppression([...choisies]));
-    barre.querySelector('[data-b="tout"]').onclick = () => { if (n === terminees.length) choisies.clear(); else terminees.forEach((i) => choisies.add(i.id)); afficher(); };
+    barre.querySelector('[data-b="tout"]').onclick = () => {
+      const toutes = choisies.size === terminees.length;
+      terminees.forEach((i) => choisir(i.id, !toutes));
+      majBarre();
+    };
     barre.querySelector('[data-b="creer"]').onclick = creerSection;
     const sel = barre.querySelector("#b-existante");
     if (sel) sel.onchange = () => { if (!sel.value) return; if (!choisies.size) { sel.value = ""; return toast("Sélectionne d'abord des images."); } ranger(sel.value); };
@@ -645,16 +669,20 @@ function afficher() {
   if (!sections.length) os.innerHTML = `<div class="vide">Pas encore de section. Dans « Terminées », coche des images puis crée une section.</div>`;
   sections.forEach((s) => {
     const contenu = visibles.filter((i) => i.section_id === s.id);
-    const bloc = document.createElement("div"); bloc.className = "section";
-    bloc.innerHTML = `<div class="tete"><span class="nom">▸ ${esc(s.nom)} <span class="badge">${contenu.length}</span></span>
-      <button data-s="renommer">Renommer</button><button data-s="dissoudre">Supprimer la section</button></div>`;
-    const g = document.createElement("div"); g.className = "grille cache";
+    const bloc = document.createElement("div"); bloc.className = "section" + (sectionsOuvertes.has(s.id) ? " ouvert" : "");
+    bloc.innerHTML = `<div class="tete"><span class="nom"><span class="fleche">▸</span> ${esc(s.nom)} <span class="badge">${contenu.length}</span></span>
+      <button data-s="renommer">Renommer</button><button data-s="dissoudre">Supprimer la section</button></div>
+      <div class="depli"><div class="depli-int"></div></div>`;
+    const g = document.createElement("div"); g.className = "grille";
     contenu.forEach((i) => g.appendChild(carte(i, "section")));
     if (!contenu.length) g.innerHTML = `<div class="vide">Section vide.</div>`;
-    bloc.appendChild(g);
+    bloc.querySelector(".depli-int").appendChild(g);
     const nomEl = bloc.querySelector(".nom");
-    if (sectionsOuvertes.has(s.id)) { g.classList.remove("cache"); nomEl.firstChild.textContent = "▾ " + s.nom + " "; }
-    nomEl.onclick = () => { sectionsOuvertes.has(s.id) ? sectionsOuvertes.delete(s.id) : sectionsOuvertes.add(s.id); afficher(); };
+    nomEl.onclick = () => {   // ouvre / ferme sans tout redessiner, pour que l'animation se voie
+      const ouvrir = !sectionsOuvertes.has(s.id);
+      ouvrir ? sectionsOuvertes.add(s.id) : sectionsOuvertes.delete(s.id);
+      bloc.classList.toggle("ouvert", ouvrir);
+    };
     bloc.querySelector('[data-s="renommer"]').onclick = () => renommer(s, bloc);
     bloc.querySelector('[data-s="dissoudre"]').onclick = (ev) => dissoudre(s, ev.target);
     os.appendChild(bloc);
@@ -662,6 +690,29 @@ function afficher() {
   placerPastille();   // les compteurs changent la largeur des onglets
 }
 const sectionsOuvertes = new Set();
+
+// Coche / décoche une carte de « Terminées » sans tout redessiner (pour que l'animation se voie)
+function choisir(id, oui) {
+  const avant = choisies.has(id);
+  oui ? choisies.add(id) : choisies.delete(id);
+  const c = $("o-terminees").querySelector(`.img[data-id="${CSS.escape(String(id))}"]`);
+  if (!c) return;
+  const cb = c.querySelector(".coche");
+  if (cb) cb.checked = oui;
+  c.classList.toggle("choisie", oui);
+  if (oui && !avant) [c, cb].forEach((e) => { if (!e) return; e.classList.remove("vient"); void e.offsetWidth; e.classList.add("vient"); });
+}
+
+// Met à jour la barre (compteur, boutons) d'après la sélection actuelle
+function majBarre() {
+  const ot = $("o-terminees"), barre = ot.querySelector(".barre");
+  if (!barre) return;
+  const n = choisies.size, total = ot.querySelectorAll(".img").length;
+  barre.querySelector(".compte").textContent = `${n} sélectionnée(s)`;
+  barre.querySelector('[data-b="tout"]').textContent = n && n === total ? "Tout désélectionner" : "Tout sélectionner";
+  barre.querySelector('[data-b="creer"]').disabled = !n;
+  barre.querySelector(".suppr").disabled = !n;
+}
 
 async function creerSection() {
   const nom = ($("b-nom").value || "").trim();
