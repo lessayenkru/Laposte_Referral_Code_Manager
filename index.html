@@ -95,19 +95,24 @@
   button.suppr.arme { background:var(--err); border-color:var(--err); color:#fff; }
   .img .actions button.suppr { flex:0 0 auto; }
 
-  /* Toast : arrive par le bas, bouton Annuler */
-  #toast:not(.cache) { animation:monte .2s ease-out; }
-  @keyframes monte { from { opacity:0; transform:translate(-50%,10px); } }
+  /* Toast : monte en arrivant, redescend en partant, bouton Annuler */
+  #toast.entre { animation:monte .25s ease-out; }
+  #toast.part { animation:descend .25s ease-in forwards; }
+  @keyframes monte { from { opacity:0; transform:translate(-50%,16px); } }
+  @keyframes descend { to { opacity:0; transform:translate(-50%,16px); } }
   #toast button { background:none; border:none; color:#93c5fd; font-weight:700; padding:2px 0; }
 
   /* Visionneuse : l'image grandit depuis sa vignette */
   ::view-transition-group(photo) { animation-duration:.28s; animation-timing-function:cubic-bezier(.3,.7,.3,1); }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration:.2s; }
 
-  /* Personnes que les animations gênent : on coupe tout (sauf la jauge de maintien, qui sert d'indication) */
+  /* Appareil réglé sur « réduire les animations » : on garde des fondus doux, sans mouvement */
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
-    button.suppr.maintien::before { transition-duration:var(--maintien) !important; }
+    .img.sort { transform:none; }
+    @keyframes monte { from { opacity:0; } }
+    @keyframes descend { to { opacity:0; } }
+    button.prim.secoue { animation:none; }
+    .img .vignette.charge { animation:none; }
   }
 </style>
 </head>
@@ -267,9 +272,17 @@ function toast(texte, action = null) {
   $("t-texte").textContent = texte;
   b.classList.toggle("cache", !action);
   b.onclick = null;
-  if (action) { b.textContent = action.label; b.onclick = () => { t.classList.add("cache"); action.fn(); }; }
-  t.classList.remove("cache"); void t.offsetWidth;
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("cache"), action?.duree || 2500);
+  if (action) { b.textContent = action.label; b.onclick = () => { cacherToast(true); action.fn(); }; }
+  clearTimeout(toast.t); clearTimeout(toast.p);
+  t.classList.remove("cache", "part", "entre"); void t.offsetWidth; t.classList.add("entre");   // rejoue la montée à chaque message
+  toast.t = setTimeout(() => cacherToast(), action?.duree || 2500);
+}
+function cacherToast(direct = false) {
+  const t = $("toast");
+  clearTimeout(toast.t); clearTimeout(toast.p);
+  if (direct) return t.classList.add("cache");
+  t.classList.remove("entre"); t.classList.add("part");
+  toast.p = setTimeout(() => t.classList.add("cache"), 250);
 }
 
 // Pendant un appel réseau : boutons bloqués + roue de chargement dans le bouton principal
@@ -425,7 +438,7 @@ async function charger(silencieux = false) {
     sb.from("sections").select("*").order("created_at", { ascending: false }),
   ]);
   if (ri.error || rs.error) { if (!silencieux) toast("Chargement impossible."); return; }
-  images = ri.data; sections = rs.data;
+  images = ri.data.filter((i) => !supprimees.has(i.id)); sections = rs.data;
   // Liens temporaires (1 h) vers les fichiers, seulement pour ceux qu'on n'a pas encore
   const manquants = images.map((i) => i.chemin).filter((c) => !urls[c]);
   for (let k = 0; k < manquants.length; k += 100) {
@@ -457,7 +470,7 @@ addEventListener("resize", placerPastille);
 async function sortieCartes(ids) {
   let vu = false;
   ids.forEach((id) => document.querySelectorAll(`.img[data-id="${CSS.escape(String(id))}"]`).forEach((c) => { c.classList.add("sort"); vu = true; }));
-  if (vu && !reduit()) await attendre(200);
+  if (vu) await attendre(200);
 }
 
 const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
@@ -521,8 +534,10 @@ function action(img, act) {
 // Ordinateur : maintenir le clic (ou Entrée / Espace) pendant 0,8 s.
 // Téléphone  : un appui → « Confirmer ? », un 2e appui dans les 3 s → suppression.
 // Dans les deux cas : la carte disparaît, et on a 3 s pour « Annuler » avant l'effacement réel.
-const MAINTIEN_MS = 800, DELAI_ANNULER = 3000;
+const MAINTIEN_MS = 100, DELAI_ANNULER = 3000;
+document.documentElement.style.setProperty("--maintien", MAINTIEN_MS + "ms");   // la jauge suit toujours ce réglage
 const enSuppression = new Set();      // ids cachés, en attente d'effacement
+const supprimees = new Set();         // ids déjà effacés (au cas où un rafraîchissement les ramènerait)
 let attente = null;                   // { ids, minuteur }
 
 function brancherSupprimer(bouton, faire) {
@@ -580,6 +595,7 @@ async function effacer(ids) {
     afficher();
     return toast(error ? "Suppression impossible : " + error.message : "Certaines images n'ont pas pu être supprimées (droits ?).");
   }
+  parties.forEach((id) => supprimees.add(id));
   images = images.filter((i) => !parties.has(i.id));
   chemins.forEach((c) => delete urls[c]);
   afficher();
