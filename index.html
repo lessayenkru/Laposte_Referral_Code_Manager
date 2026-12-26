@@ -122,6 +122,52 @@
   ::view-transition-group(photo) { animation-duration:.28s; animation-timing-function:cubic-bezier(.3,.7,.3,1); }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration:.2s; }
 
+  /* ================= CODES À 6 CHIFFRES ================= */
+  /* Couleurs du logo */
+  :root { --jaune:#ffcb05; --bleu-fonce:#003ea5; --bleu-clair:#4d78c4; }
+  .otp { position:relative; display:flex; justify-content:center; gap:clamp(5px,2vw,10px); height:58px; margin:6px 0 2px; }
+  .otp .case { flex:1; max-width:50px; display:flex; align-items:center; justify-content:center; background:#fff;
+               border:1.5px solid #d1d5db; border-radius:10px; font-size:1.5rem; font-weight:650; color:var(--txt); font-variant-numeric:tabular-nums;
+               transition:border-color .15s, box-shadow .15s, color .2s, opacity .3s, transform .3s cubic-bezier(.3,.7,.3,1); }
+  .otp .case.pleine { border-color:var(--bleu-clair); }
+  .otp.focus .case.active { border-color:var(--accent); box-shadow:0 0 0 3px rgba(37,99,235,.18); }
+  .otp.focus .case.active:empty::after { content:""; width:2px; height:26px; border-radius:1px; background:var(--accent); animation:clignote 1s steps(1) infinite; }
+  @keyframes clignote { 50% { opacity:0; } }
+  .otp .case.neuf { animation:chiffre .2s ease-out; }
+  @keyframes chiffre { from { transform:translateY(6px) scale(.85); opacity:.3; } }
+  /* Le vrai champ reste là (collage, remplissage auto du code), invisible par-dessus les cases */
+  .otp input.code { position:absolute; inset:0; z-index:2; width:100%; height:100%; padding:0; border:0; outline:none; background:transparent;
+                    color:transparent; caret-color:transparent; font-size:16px; letter-spacing:0; cursor:text; }
+  .otp input.code::selection { background:transparent; }
+
+  /* Vérification : les chiffres se fondent, les pétales tournent */
+  .otp.verif .case { opacity:0; transform:scale(.5); color:var(--accent); border-color:var(--accent); transition-delay:calc(var(--i) * 35ms); }
+  .otp .petales { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; pointer-events:none;
+                  opacity:0; transform:scale(.6); transition:opacity .25s, transform .3s cubic-bezier(.3,.7,.3,1);
+                  animation:pivote 1.6s linear infinite paused; }
+  .otp.verif .petales { opacity:1; transform:scale(1); transition-delay:.15s; animation-play-state:running; }
+  @keyframes pivote { to { rotate:360deg; } }
+  .otp .petales span { position:absolute; left:50%; top:50%; width:14px; height:24px; margin:-12px 0 0 -7px; border-radius:50%; background:var(--c);
+                       transform:rotate(calc(var(--i) * 45deg)) translateY(-18px); transition:transform .35s cubic-bezier(.5,0,.3,1), opacity .3s;
+                       animation:respire 1.2s ease-in-out infinite; animation-delay:calc(var(--i) * -.15s); }
+  @keyframes respire { 0%,100% { scale:.55; } 50% { scale:1; } }
+
+  /* Réussite : les pétales se rassemblent et deviennent la coche */
+  .otp.ok .petales span { transform:rotate(calc(var(--i) * 45deg)) translateY(0); opacity:0; animation:none; }
+  .otp .valide { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%; pointer-events:none;
+                 background:linear-gradient(135deg,var(--accent),var(--bleu-fonce)); transform:scale(0); }
+  .otp .valide::after { content:""; position:absolute; inset:-4px; border-radius:50%; border:3px solid var(--jaune); opacity:0; }
+  .otp .valide svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#fff; stroke-width:4.5; stroke-linecap:round; stroke-linejoin:round; }
+  .otp .valide path { stroke-dasharray:34; stroke-dashoffset:34; }
+  .otp.ok .valide { transform:scale(1); transition:transform .4s cubic-bezier(.3,1.6,.5,1) .22s; }
+  .otp.ok .valide path { stroke-dashoffset:0; transition:stroke-dashoffset .35s ease-out .5s; }
+  .otp.ok .valide::after { animation:halo .6s ease-out .62s forwards; }
+  @keyframes halo { from { opacity:1; transform:scale(.9); } to { opacity:0; transform:scale(1.55); } }
+
+  /* Erreur : cases en rouge, secousse, puis elles se vident toutes seules */
+  .otp.erreur .case { border-color:var(--err); color:var(--err); }
+  .otp.secoue { animation:secoue .35s; }
+
   /* Appareil réglé sur « réduire les animations » : on garde des fondus doux, sans mouvement */
   @media (prefers-reduced-motion: reduce) {
     .img.sort { transform:none; }
@@ -133,6 +179,16 @@
     button.prim.secoue { animation:alerte .6s; }
     @keyframes alerte { 30%,70% { box-shadow:0 0 0 3px var(--err); } }
     .img .vignette.charge { animation:none; }
+    .otp .case.neuf { animation:none; }
+    .otp.verif .case { transform:none; transition-delay:0s; }
+    .otp .petales, .otp.verif .petales { transform:none; animation:none; }
+    .otp .petales span { animation:respire-doux 1.4s ease-in-out infinite; animation-delay:calc(var(--i) * -.175s); }
+    @keyframes respire-doux { 50% { opacity:.35; } }
+    .otp.ok .petales span { transform:rotate(calc(var(--i) * 45deg)) translateY(-18px); animation:none; transition:opacity .2s; }
+    .otp .valide { transform:none; opacity:0; }
+    .otp.ok .valide { transform:none; opacity:1; transition:opacity .25s; }
+    .otp .valide path, .otp.ok .valide path { stroke-dashoffset:0; transition:none; }
+    .otp.ok .valide::after, .otp.secoue { animation:none; }
   }
 </style>
 </head>
@@ -274,12 +330,98 @@ const API = SUPABASE_URL + "/functions/v1/api";
 const $ = (id) => document.getElementById(id);
 const ECRANS = ["e-connexion", "e-code-mail", "e-totp", "e-enrol", "e-inscription", "e-appli"];
 
-function ecran(id) { ECRANS.forEach((e) => $(e).classList.toggle("cache", e !== id)); window.scrollTo(0, 0); }
+function ecran(id) {
+  ECRANS.forEach((e) => $(e).classList.toggle("cache", e !== id));
+  $(id).querySelectorAll(".otp").forEach(remiseOtp);   // cases propres à chaque arrivée sur l'écran
+  window.scrollTo(0, 0);
+}
 const reduit = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+// ------------------------- CODES À 6 CHIFFRES -------------------------
+// Le vrai <input> reste en place (invisible) : collage, pavé numérique et suggestion du code par le clavier marchent comme avant.
+// Les 4 champs sont concernés ; seul le code SMS d'inscription ne se valide pas tout seul (il faut aussi le mail et le mot de passe).
+const NB_CHIFFRES = 6;
+const COULEURS_PETALES = ["var(--bleu-fonce)", "var(--accent)", "var(--jaune)", "var(--bleu-clair)", "var(--bleu-fonce)", "var(--accent)", "var(--jaune)", "var(--bleu-clair)"];
+
+function preparerOtp(input) {
+  const o = document.createElement("div");
+  o.className = "otp";
+  o.dataset.auto = input.id === "i-code" ? "0" : "1";
+  input.before(o);
+  o.innerHTML =
+    Array.from({ length: NB_CHIFFRES }, (_, i) => `<span class="case" style="--i:${i}" aria-hidden="true"></span>`).join("") +
+    `<div class="petales" aria-hidden="true">${COULEURS_PETALES.map((c, i) => `<span style="--i:${i};--c:${c}"></span>`).join("")}</div>` +
+    `<div class="valide" aria-hidden="true"><svg viewBox="0 0 58 58"><path d="M17 30l8 8 16-17"/></svg></div>`;
+  o.appendChild(input);
+
+  const fin = () => requestAnimationFrame(() => { const n = input.value.length; try { input.setSelectionRange(n, n); } catch {} });
+  input.addEventListener("focus", () => { o.classList.add("focus"); fin(); });
+  input.addEventListener("blur", () => o.classList.remove("focus"));
+  input.addEventListener("pointerup", fin);
+  input.addEventListener("paste", (e) => {
+    e.preventDefault();
+    if (input.readOnly) return;
+    input.value = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, NB_CHIFFRES);
+    input.dispatchEvent(new Event("input"));
+  });
+  input.addEventListener("input", () => {
+    const v = input.value.replace(/\D/g, "").slice(0, NB_CHIFFRES);
+    if (v !== input.value) input.value = v;
+    majOtp(input); fin();
+    if (o.dataset.auto === "1" && v.length === NB_CHIFFRES && !o.classList.contains("verif")) {
+      const f = input.form;
+      f.requestSubmit ? f.requestSubmit() : f.querySelector("button[type=submit]").click();
+    }
+  });
+  majOtp(input);
+}
+
+function majOtp(input) {
+  const v = input.value, actif = Math.min(v.length, NB_CHIFFRES - 1);
+  input.parentElement.querySelectorAll(".case").forEach((c, i) => {
+    const ch = v[i] || "";
+    if (ch && c.textContent !== ch) { c.classList.remove("neuf"); void c.offsetWidth; c.classList.add("neuf"); }
+    c.textContent = ch;
+    c.classList.toggle("pleine", !!ch);
+    c.classList.toggle("active", i === actif);
+  });
+}
+
+function remiseOtp(o) {
+  o.jeton = (o.jeton || 0) + 1;   // annule un vidage en cours
+  o.classList.remove("verif", "ok", "erreur", "secoue");
+  const input = o.querySelector("input");
+  input.readOnly = false; majOtp(input);
+}
+
+// Code refusé : les pétales s'effacent, les cases reviennent en rouge, tremblent, puis se vident une par une
+async function erreurOtp(o) {
+  const input = o.querySelector("input"), jeton = (o.jeton = (o.jeton || 0) + 1);
+  o.classList.remove("verif", "ok", "secoue"); void o.offsetWidth;
+  o.classList.add("erreur", "secoue"); input.readOnly = true;
+  await attendre(reduit() ? 900 : 750);
+  while (input.value && o.jeton === jeton) { input.value = input.value.slice(0, -1); majOtp(input); await attendre(reduit() ? 0 : 55); }
+  if (o.jeton !== jeton) return;
+  o.classList.remove("erreur", "secoue"); input.readOnly = false; majOtp(input);
+  if (!o.closest(".cache")) input.focus();
+}
+
+// Code accepté : les pétales se rassemblent en coche, puis on passe à la suite
+async function reussiteOtp(form) {
+  const o = form.querySelector('.otp[data-auto="1"]');
+  if (!o) return;
+  o.classList.add("verif", "ok");
+  await attendre(reduit() ? 500 : 1150);
+}
+
+document.querySelectorAll("input.code").forEach(preparerOtp);
+
 function msg(id, texte, cls = "err") {
   $(id).textContent = texte || ""; $(id).className = "msg " + (texte ? cls : "");
+  // Erreur pendant la vérification d'un code : animation des cases
+  const o = texte && cls === "err" && $(id).closest(".carte")?.querySelector('form:not(.cache) .otp.verif');
+  if (o) erreurOtp(o);
   // En cas d'erreur, le bouton principal de l'écran se secoue
   if (texte && cls === "err") $(id).closest(".carte")?.querySelectorAll("form:not(.cache) button.prim").forEach((b) => {
     b.classList.remove("secoue"); void b.offsetWidth; b.classList.add("secoue");
@@ -309,6 +451,12 @@ function cacherToast(direct = false) {
 function occupe(form, oui) {
   form.querySelectorAll("button").forEach((b) => b.disabled = oui);
   form.querySelector("button.prim")?.classList.toggle("charge", oui);
+  const o = form.querySelector('.otp[data-auto="1"]');   // les pétales remplacent les cases pendant l'appel
+  if (o) {
+    if (oui) { o.classList.add("verif"); const m = form.closest(".carte").querySelector(".msg"); m.textContent = ""; m.className = "msg"; }
+    else if (!o.classList.contains("ok")) o.classList.remove("verif");
+    o.querySelector("input").readOnly = oui || o.classList.contains("erreur");
+  }
 }
 
 async function api(action, body = {}, avecSession = false) {
@@ -380,7 +528,10 @@ $("f-connexion").onsubmit = async (e) => {
 };
 
 $("cm-renvoyer").onclick = async () => {
-  try { await api("envoyer-code-mail", {}, true); msg("m-code-mail", "Nouveau code envoyé.", "ok"); }
+  try {
+    await api("envoyer-code-mail", {}, true); msg("m-code-mail", "Nouveau code envoyé.", "ok");
+    $("cm-code").value = ""; remiseOtp($("cm-code").parentElement); $("cm-code").focus();
+  }
   catch (err) { msg("m-code-mail", err.message); }
 };
 
@@ -389,6 +540,7 @@ $("f-code-mail").onsubmit = async (e) => {
   try {
     await api("verifier-code-mail", { code: $("cm-code").value }, true);
     localStorage.setItem("mail_ok_session", await idSession());
+    await reussiteOtp(e.target);
     await etapeAuthenticator();
   } catch (err) { msg("m-code-mail", err.message); }
   occupe(e.target, false);
@@ -422,14 +574,15 @@ async function etapeAuthenticator() {
   ecran("e-enrol");
 }
 
-async function verifierTotp(code, idMsg) {
+async function verifierTotp(code, idMsg, form) {
   const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: facteurId, code: code.trim() });
   if (error) return msg(idMsg, /invalid|expired/i.test(error.message) ? "Code incorrect, réessaie avec le code actuel." : error.message);
   localStorage.removeItem("enrol_en_cours");
+  await reussiteOtp(form);
   await ouvrirAppli();
 }
-$("f-totp").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("t-code").value, "m-totp").catch((err) => msg("m-totp", err.message)); occupe(e.target, false); };
-$("f-enrol").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("en-code").value, "m-enrol").catch((err) => msg("m-enrol", err.message)); occupe(e.target, false); };
+$("f-totp").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("t-code").value, "m-totp", e.target).catch((err) => msg("m-totp", err.message)); occupe(e.target, false); };
+$("f-enrol").onsubmit = async (e) => { e.preventDefault(); occupe(e.target, true); await verifierTotp($("en-code").value, "m-enrol", e.target).catch((err) => msg("m-enrol", err.message)); occupe(e.target, false); };
 
 $("a-deconnexion").onclick = quitter;
 
