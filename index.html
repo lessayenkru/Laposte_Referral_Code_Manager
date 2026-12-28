@@ -124,8 +124,52 @@
 
   /* ================= LIENS (numéro de téléphone + codes à faire) ================= */
   input[type=url], input[type=number] { width:100%; padding:11px; border:1px solid #d1d5db; border-radius:8px; font:inherit; }
-  .form-lien .champs { display:grid; grid-template-columns:2fr 1.2fr .8fr; gap:10px; margin-top:4px; }
-  @media (max-width:640px) { .form-lien .champs { grid-template-columns:1fr 1fr; } .form-lien .champs .url { grid-column:1 / -1; } }
+  .form-lien .champs { display:grid; grid-template-columns:1.2fr 1fr 2fr .7fr; gap:10px; margin-top:4px; }
+  @media (max-width:760px) { .form-lien .champs { grid-template-columns:1fr 1fr; } .form-lien .champs .url { grid-column:1 / -1; } }
+  .form-lien label small { color:var(--muted); }
+  .bloc-ajout .tete button { font-size:.85rem; padding:7px 10px; }
+  .choix-source { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 4px; }
+  @media (max-width:560px) { .choix-source { grid-template-columns:1fr; } }
+  .choix-source .radio { display:flex; gap:10px; align-items:flex-start; margin:0; padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; cursor:pointer; color:var(--txt); transition:border-color .15s, background .15s; }
+  .choix-source .radio:has(input:checked) { border-color:var(--accent); background:#eef2ff; }
+  .choix-source .radio input { margin-top:3px; accent-color:var(--accent); }
+  .choix-source .radio b { display:block; font-size:.92rem; }
+  .choix-source .radio small { color:var(--muted); font-size:.82rem; }
+  .form-import input[type=file] { width:100%; padding:10px; border:1.5px dashed #c7cdd6; border-radius:10px; background:#fafbfc; font:inherit; }
+  .form-import .aide { font-size:.85rem; color:var(--muted); margin-top:8px; }
+  .form-import .aide p { margin:8px 0 4px; }
+  .form-import pre { margin:0; padding:8px 10px; background:#f3f4f6; border-radius:8px; overflow-x:auto; font-size:.8rem; color:var(--txt); }
+  .form-import button.prim { width:auto; padding:11px 20px; margin-top:12px; }
+  .lien .qui { font-weight:700; }
+  .lien .qui.manque, .lien .a-rajouter { color:var(--muted); font-style:italic; font-weight:500; }
+  .lien .a-rajouter { font-size:.9rem; }
+  .lien .completer { display:flex; flex-wrap:wrap; gap:8px; }
+  .lien .completer input { flex:1 1 140px; padding:8px; }
+  .lien .completer button.prim { width:auto; margin:0; padding:8px 14px; }
+  /* Fenêtre de dialogue (doublons, import) */
+  #dialogue { position:fixed; inset:0; z-index:25; background:rgba(17,24,39,.45); display:flex; align-items:center; justify-content:center; padding:16px; animation:fondu .15s; }
+  @keyframes fondu { from { opacity:0; } }
+  #dialogue .carte-dialogue { background:var(--card); border-radius:14px; width:100%; max-width:620px; max-height:88vh; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  #d-contenu { padding:20px 20px 8px; overflow:auto; }
+  #d-contenu h2 { margin:0 0 6px; font-size:1.15rem; }
+  #d-boutons { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 18px; border-top:1px solid var(--line); }
+  #d-boutons button.prim { width:auto; margin:0; padding:9px 18px; }
+  .comparaison { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  @media (max-width:480px) { .comparaison { grid-template-columns:1fr; } }
+  .fiche { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:3px; font-size:.88rem; min-width:0; }
+  .fiche small { color:var(--muted); text-transform:uppercase; font-size:.7rem; letter-spacing:.04em; }
+  .fiche.nouveau { border-color:var(--accent); background:#f5f8ff; }
+  .fiche .f-url { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--accent); }
+  .fiche i { color:var(--muted); }
+  .d-tete { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:12px 0 8px; }
+  .d-tete button { font-size:.8rem; padding:5px 9px; margin-left:4px; }
+  .doublon { padding:10px 0; border-top:1px dashed var(--line); }
+  .choix-doublon { display:flex; gap:16px; margin-top:8px; font-size:.9rem; }
+  .choix-doublon label { margin:0; color:var(--txt); display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .choix-doublon input { accent-color:var(--accent); }
+  details.erreurs { margin-top:12px; font-size:.85rem; color:var(--muted); }
+  details.erreurs summary { cursor:pointer; color:var(--err); }
+  details.erreurs ul { padding-left:18px; margin:6px 0; } details.erreurs code { font-size:.78rem; }
   .form-lien label { margin:6px 0 4px; }
   .form-lien button.prim { width:auto; padding:11px 20px; margin-top:12px; }
   .liste-liens { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
@@ -337,15 +381,43 @@
     <section id="o-terminees" class="cache"></section>
     <section id="o-sections" class="cache"></section>
     <section id="o-liens" class="cache">
-      <form id="f-lien" class="section form-lien" autocomplete="off">
-        <div class="tete"><span class="nom">Nouveau lien</span></div>
-        <div class="champs">
-          <div class="url"><label for="l-url">Lien</label><input type="url" id="l-url" placeholder="https://…" maxlength="500" required></div>
-          <div><label for="l-tel">Téléphone</label><input type="tel" id="l-tel" placeholder="06 12 34 56 78" maxlength="20" required></div>
-          <div><label for="l-nb">Codes à faire</label><input type="number" id="l-nb" min="0" max="99" value="4" inputmode="numeric" required></div>
+      <div class="section bloc-ajout">
+        <div class="tete">
+          <span class="nom">Nouveau lien</span>
+          <button type="button" id="l-export-txt">⬇ Exporter .txt</button>
+          <button type="button" id="l-export-csv">⬇ Exporter .csv</button>
         </div>
-        <button class="prim" type="submit">Ajouter le lien</button>
-      </form>
+        <div class="choix-source" role="radiogroup" aria-label="Source">
+          <label class="radio"><input type="radio" name="l-source" value="un" checked>
+            <span><b>Import single link</b><small>Importer un seul lien</small></span></label>
+          <label class="radio"><input type="radio" name="l-source" value="fichier">
+            <span><b>Import links by using a file</b><small>Importer des liens à l'aide d'un fichier</small></span></label>
+        </div>
+        <form id="f-lien" class="form-lien" autocomplete="off">
+          <div class="champs">
+            <div><label for="l-nom">Nom</label><input type="text" id="l-nom" maxlength="100" placeholder="Nom"></div>
+            <div><label for="l-tel">Téléphone</label><input type="tel" id="l-tel" placeholder="06 12 34 56 78" maxlength="20" required></div>
+            <div class="url"><label for="l-url">Lien <small>(facultatif, à rajouter plus tard)</small></label><input type="url" id="l-url" placeholder="https://…" maxlength="500"></div>
+            <div><label for="l-nb">Codes à faire</label><input type="number" id="l-nb" min="0" max="99" value="4" inputmode="numeric" required></div>
+          </div>
+          <button class="prim" type="submit">Ajouter le lien</button>
+        </form>
+        <form id="f-import" class="form-import cache">
+          <label for="l-fichier">Fichier .txt ou .csv</label>
+          <input type="file" id="l-fichier" accept=".txt,.csv,text/plain,text/csv" required>
+          <div class="aide">
+            <p><b>.txt</b> — une ligne par personne, le lien est facultatif (4 codes à faire par ligne) :</p>
+            <pre>Nom 06 00 00 00 00 : https://…
+Nom 0600000000 : https://…
+Nom 06 00 00 00 00</pre>
+            <p><b>.csv</b> — séparateur point-virgule (Excel, LibreOffice Calc), ligne de titres facultative :</p>
+            <pre>Nom;Téléphone;Lien;Codes à faire
+Dupont;06 12 34 56 78;https://…;4
+Martin;07 98 76 54 32;;4</pre>
+          </div>
+          <button class="prim" type="submit">Analyser le fichier</button>
+        </form>
+      </div>
       <div id="l-liste"></div>
     </section>
   </main>
@@ -358,6 +430,7 @@
     <button id="v-fermer">Fermer</button>
   </div>
 </div>
+<div id="dialogue" class="cache" role="dialog" aria-modal="true"><div class="carte-dialogue"><div id="d-contenu"></div><div class="d-boutons" id="d-boutons"></div></div></div>
 <div id="toast" class="cache" role="status"><span id="t-texte"></span><button id="t-action" class="cache"></button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -980,24 +1053,35 @@ async function dissoudre(s, bouton) {
 }
 
 // ------------------------- LIENS -------------------------
-// Un lien = une adresse + un numéro de téléphone + un nombre de codes à faire.
+// Un lien = un nom, un numéro de téléphone, un lien (facultatif, « à rajouter » plus tard) et des codes à faire.
 // Le menu jaune « codes à faire » apparaît dès qu'il y en a, avec ce nombre déjà rempli.
 // « Valider » retire les codes faits : à zéro, le menu se replie jusqu'au prochain ajout.
+// Création : un seul lien, ou import d'un fichier .txt / .csv. Export dans les deux formats.
 let liens = [];
 const NB_PAR_DEFAUT = 4;
 
 function lienSur(u) {                        // seulement http(s), pour qu'un lien ne puisse pas lancer de script
-  try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; }
+  const t = String(u ?? "").trim();
+  if (!t) return null;
+  try { const x = new URL(t); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; }
 }
-function telPropre(t) { return String(t).replace(/[^\d+]/g, "").replace(/(?!^)\+/g, ""); }
-function telAffiche(t) {
+function telPropre(t) { return String(t ?? "").replace(/[^\d+]/g, "").replace(/(?!^)\+/g, ""); }
+// Une seule forme pour comparer et enregistrer : 06..., sans espaces
+function telNorme(t) {
   const c = telPropre(t);
-  if (/^0\d{9}$/.test(c)) return c.replace(/(\d{2})(?=\d)/g, "$1 ");
-  if (/^\+33\d{9}$/.test(c)) return "+33 " + c.slice(3, 4) + " " + c.slice(4).replace(/(\d{2})(?=\d)/g, "$1 ");
+  if (/^\+33[1-9]\d{8}$/.test(c)) return "0" + c.slice(3);
+  if (/^0033[1-9]\d{8}$/.test(c)) return "0" + c.slice(4);
   return c;
 }
-function telLien(t) { const c = telPropre(t); return /^0\d{9}$/.test(c) ? "+33" + c.slice(1) : c; }
-function nombre(v, min, max) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min; }
+function telAffiche(t) {
+  const c = telNorme(t);
+  return /^0\d{9}$/.test(c) ? c.replace(/(\d{2})(?=\d)/g, "$1 ") : c;
+}
+function telLien(t) { const c = telNorme(t); return /^0\d{9}$/.test(c) ? "+33" + c.slice(1) : c; }
+function telValide(t) { const c = telNorme(t); return /^0[1-9]\d{8}$/.test(c) || /^\+\d{7,15}$/.test(c); }
+function nombre(v, min, max, defaut = min) { const s = String(v ?? "").trim(); if (!s) return defaut; const n = Math.round(Number(s)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defaut; }
+function nomPropre(n) { return String(n ?? "").replace(/\s+/g, " ").trim().slice(0, 100) || null; }
+const lienDuTel = (tel) => liens.find((l) => telNorme(l.telephone) === telNorme(tel));
 
 function majBadgeLiens() {
   $("n-liens").textContent = liens.reduce((t, l) => t + (l.codes_a_faire || 0), 0);
@@ -1009,7 +1093,7 @@ function afficherLiens() {
   const zone = $("l-liste");
   if (zone.contains(document.activeElement)) return;      // on n'efface pas une saisie en cours au rafraîchissement
   zone.innerHTML = "";
-  if (!liens.length) { zone.innerHTML = `<div class="vide">Pas encore de lien. Ajoute-en un avec son numéro de téléphone.</div>`; return; }
+  if (!liens.length) { zone.innerHTML = `<div class="vide">Pas encore de lien. Ajoute-en un, ou importe un fichier .txt / .csv.</div>`; return; }
   const tries = [...liens].sort((a, b) => (b.codes_a_faire > 0) - (a.codes_a_faire > 0) || Date.parse(b.created_at) - Date.parse(a.created_at));
   const g = document.createElement("div"); g.className = "liste-liens";
   tries.forEach((l) => g.appendChild(carteLien(l)));
@@ -1020,11 +1104,14 @@ function carteLien(l) {
   const d = document.createElement("div");
   d.className = "lien"; d.dataset.id = l.id;
   const url = lienSur(l.lien);
+  const incomplet = !url || !l.nom;
   d.innerHTML = `
     <div class="haut">
       <div class="infos-lien">
-        ${url ? `<a class="url" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${esc(url.replace(/^https?:\/\//, ""))}</a>` : `<span class="url">${esc(l.lien)}</span>`}
+        <span class="qui ${l.nom ? "" : "manque"}">${l.nom ? esc(l.nom) : "Sans nom"}</span>
         <a class="tel" href="tel:${esc(telLien(l.telephone))}">📞 ${esc(telAffiche(l.telephone))}</a>
+        ${url ? `<a class="url" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${esc(url.replace(/^https?:\/\//, ""))}</a>`
+              : `<span class="a-rajouter">🔗 Lien à rajouter</span>`}
       </div>
       <div class="compteur"><b></b><span>à faire</span></div>
     </div>
@@ -1040,9 +1127,15 @@ function carteLien(l) {
       <input type="number" class="nb-ajout" min="1" max="99" value="${NB_PAR_DEFAUT}" inputmode="numeric" aria-label="Nombre de codes à ajouter">
       <button class="ok-ajout">Ajouter</button>
     </div>
+    <form class="completer cache">
+      ${l.nom ? "" : `<input type="text" class="c-nom" maxlength="100" placeholder="Nom">`}
+      ${url ? "" : `<input type="url" class="c-url" maxlength="500" placeholder="https://… (lien à rajouter)">`}
+      <button class="prim" type="submit">Enregistrer</button>
+    </form>
     <div class="actions">
+      ${incomplet ? `<button data-l="completer">✎ Compléter</button>` : ""}
       <button data-l="plus">+ Codes à faire</button>
-      <button data-l="copier">Copier le lien</button>
+      ${url ? `<button data-l="copier">Copier le lien</button>` : ""}
       <button data-l="retirer" class="retirer" title="Supprimer ce lien">🗑</button>
     </div>`;
   majCarteLien(d, l, false);
@@ -1055,9 +1148,14 @@ function carteLien(l) {
   };
   d.querySelector(".ok-ajout").onclick = () => ajouterCodes(l, nombre(d.querySelector(".nb-ajout").value, 1, 99));
   d.querySelector(".nb-ajout").onkeydown = (e) => { if (e.key === "Enter") d.querySelector(".ok-ajout").click(); };
-  d.querySelector('[data-l="copier"]').onclick = async () => {
-    try { await navigator.clipboard.writeText(url || l.lien); toast("Lien copié"); } catch { toast("Copie impossible sur cet appareil."); }
-  };
+  d.querySelector('[data-l="copier"]')?.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(url); toast("Lien copié"); } catch { toast("Copie impossible sur cet appareil."); }
+  });
+  d.querySelector('[data-l="completer"]')?.addEventListener("click", () => {
+    const f = d.querySelector(".completer"), visible = f.classList.toggle("cache") === false;
+    if (visible) f.querySelector("input")?.focus();
+  });
+  d.querySelector(".completer").onsubmit = (e) => { e.preventDefault(); completerLien(l, d); };
   d.querySelector('[data-l="retirer"]').onclick = (ev) => retirerLien(l, ev.currentTarget, d);
   return d;
 }
@@ -1098,6 +1196,24 @@ async function ajouterCodes(l, n) {
   }
 }
 
+// Remplit seulement ce qui manque (nom et/ou lien) : ce n'est pas une modification
+async function completerLien(l, d) {
+  const champs = {};
+  const n = d.querySelector(".c-nom"), u = d.querySelector(".c-url");
+  if (n && nomPropre(n.value)) champs.nom = nomPropre(n.value);
+  if (u && u.value.trim()) {
+    const url = lienSur(u.value);
+    if (!url) return toast("Le lien doit commencer par https:// ou http://");
+    champs.lien = url;
+  }
+  if (!Object.keys(champs).length) return toast("Rien à enregistrer.");
+  const { error } = await sb.from("liens").update(champs).eq("id", l.id);
+  if (error) return toast("Erreur : " + error.message);
+  Object.assign(l, champs);
+  document.activeElement?.blur();
+  afficherLiens(); toast("Lien complété");
+}
+
 async function retirerLien(l, bouton, carteEl) {
   // Double appui pour confirmer, comme pour les sections
   if (bouton.dataset.sur !== "1") {
@@ -1112,20 +1228,242 @@ async function retirerLien(l, bouton, carteEl) {
   toast("Lien supprimé"); afficherLiens();
 }
 
+// ---------- Fenêtre de dialogue (doublons, récapitulatif d'import) ----------
+// dialogue(html, [{ valeur, texte, prim }]) -> renvoie la valeur du bouton choisi ("annuler" si on ferme)
+function dialogue(html, boutons) {
+  return new Promise((ok) => {
+    const fond = $("dialogue");
+    $("d-contenu").innerHTML = html;
+    const zb = $("d-boutons"); zb.innerHTML = "";
+    const fermer = (v) => { fond.classList.add("cache"); removeEventListener("keydown", clavier); ok(v); };
+    const clavier = (e) => { if (e.key === "Escape") fermer("annuler"); };
+    boutons.forEach((b) => {
+      const x = document.createElement("button");
+      x.type = "button"; x.textContent = b.texte; if (b.prim) x.className = "prim";
+      x.onclick = () => fermer(b.valeur); zb.appendChild(x);
+    });
+    fond.onclick = (e) => { if (e.target === fond) fermer("annuler"); };
+    addEventListener("keydown", clavier);
+    fond.classList.remove("cache");
+    zb.querySelector(".prim")?.focus();
+  });
+}
+
+function blocFiche(titre, f, cls = "") {
+  const url = lienSur(f.lien);
+  return `<div class="fiche ${cls}"><small>${titre}</small>
+    <b>${f.nom ? esc(f.nom) : "<i>Sans nom</i>"}</b>
+    <span>📞 ${esc(telAffiche(f.telephone))}</span>
+    <span class="f-url">${url ? esc(url.replace(/^https?:\/\//, "")) : "<i>Lien à rajouter</i>"}</span>
+    <span>${f.codes_a_faire} code${f.codes_a_faire > 1 ? "s" : ""} à faire</span></div>`;
+}
+
+// ---------- Import d'un seul lien ----------
+document.querySelectorAll('input[name="l-source"]').forEach((r) => r.onchange = () => {
+  const fichier = document.querySelector('input[name="l-source"]:checked').value === "fichier";
+  $("f-lien").classList.toggle("cache", fichier);
+  $("f-import").classList.toggle("cache", !fichier);
+});
+
 $("f-lien").onsubmit = async (e) => {
   e.preventDefault();
-  const url = lienSur($("l-url").value), tel = telPropre($("l-tel").value), nb = nombre($("l-nb").value, 0, 99);
-  if (!url) return toast("Le lien doit commencer par https:// ou http://");
-  if (tel.replace("+", "").length < 6) return toast("Numéro de téléphone incomplet.");
+  const brut = $("l-url").value.trim();
+  const fiche = {
+    nom: nomPropre($("l-nom").value),
+    telephone: telNorme($("l-tel").value),
+    lien: brut ? lienSur(brut) : null,
+    codes_a_faire: nombre($("l-nb").value, 0, 99, NB_PAR_DEFAUT),
+  };
+  if (brut && !fiche.lien) return toast("Le lien doit commencer par https:// ou http://");
+  if (!telValide(fiche.telephone)) return toast("Numéro de téléphone invalide.");
+  const existant = lienDuTel(fiche.telephone);
   occupe(e.target, true);
-  const { data, error } = await sb.from("liens").insert({ lien: url, telephone: tel, codes_a_faire: nb }).select().single();
+  try {
+    if (existant) {
+      const choix = await dialogue(
+        `<h2>Ce numéro existe déjà</h2><p class="sub">Remplacer la fiche existante par la nouvelle, ou ignorer la nouvelle ?</p>
+         <div class="comparaison">${blocFiche("Existant", existant)}${blocFiche("Nouveau", fiche, "nouveau")}</div>`,
+        [{ valeur: "ignorer", texte: "Ignorer" }, { valeur: "remplacer", texte: "Remplacer", prim: true }]);
+      if (choix !== "remplacer") { toast("Nouveau lien ignoré"); return; }
+      const { error } = await sb.from("liens").update(fiche).eq("id", existant.id);
+      if (error) return toast("Erreur : " + error.message);
+      Object.assign(existant, fiche);
+      toast("Fiche remplacée");
+    } else {
+      const { data, error } = await sb.from("liens").insert(fiche).select().single();
+      if (error) return toast(/duplicate|unique/i.test(error.message) ? "Ce numéro existe déjà : rafraîchis la page." : "Erreur : " + error.message);
+      liens.unshift(data);
+      toast(fiche.codes_a_faire ? `Lien ajouté, ${fiche.codes_a_faire} code${fiche.codes_a_faire > 1 ? "s" : ""} à faire` : "Lien ajouté");
+    }
+    e.target.reset(); $("l-nb").value = NB_PAR_DEFAUT;      // le prochain lien repropose 4 codes
+    document.activeElement?.blur();
+    afficherLiens();
+  } finally { occupe(e.target, false); }
+};
+
+// ---------- Lecture des fichiers ----------
+// Excel peut enregistrer en UTF-8 ou en « ANSI » (Windows-1252) : on essaie l'un puis l'autre
+async function lireTexte(fichier) {
+  const buf = await fichier.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^\uFEFF/, ""); }
+  catch { return new TextDecoder("windows-1252").decode(buf); }
+}
+
+const RE_TEL = /((?:\+33|0033)\s?[1-9](?:[\s.\-]?\d{2}){4}|0[1-9](?:[\s.\-]?\d{2}){4})/;
+
+// .txt : « Nom 06 00 00 00 00 : https://… » (la partie « : lien » est facultative)
+function analyserTxt(texte) {
+  const fiches = [], erreurs = [];
+  texte.split(/\r\n|\n|\r/).forEach((ligne, i) => {
+    if (!ligne.trim()) return;
+    const m = ligne.match(new RegExp("^\\s*(.*?)\\s*" + RE_TEL.source + "\\s*(?::\\s*(.*?))?\\s*$"));
+    if (!m) return erreurs.push({ n: i + 1, ligne, raison: "numéro introuvable" });
+    const brut = (m[3] || "").trim(), lien = brut ? lienSur(brut) : null;
+    if (brut && !lien) return erreurs.push({ n: i + 1, ligne, raison: "lien invalide" });
+    fiches.push({ n: i + 1, nom: nomPropre(m[1]), telephone: telNorme(m[2]), lien, codes_a_faire: NB_PAR_DEFAUT });
+  });
+  return { fiches, erreurs };
+}
+
+// .csv : Nom;Téléphone;Lien;Codes à faire (séparateur ; , ou tabulation, titres facultatifs)
+function lignesCsv(texte, sep) {
+  const lignes = []; let champ = "", ligne = [], guill = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (guill) {
+      if (c === '"') { if (texte[i + 1] === '"') { champ += '"'; i++; } else guill = false; }
+      else champ += c;
+    } else if (c === '"') guill = true;
+    else if (c === sep) { ligne.push(champ); champ = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && texte[i + 1] === "\n") i++;
+      ligne.push(champ); lignes.push(ligne); ligne = []; champ = "";
+    } else champ += c;
+  }
+  if (champ || ligne.length) { ligne.push(champ); lignes.push(ligne); }
+  return lignes;
+}
+
+function analyserCsv(texte) {
+  const premiere = texte.split(/\r?\n/)[0] || "";
+  const sep = [";", "\t", ","].map((s) => [s, premiere.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const lignes = lignesCsv(texte, sep);
+  let col = { nom: 0, tel: 1, lien: 2, codes: 3 }, debut = 0;
+  const titres = (lignes[0] || []).map((t) => t.trim().toLowerCase());
+  if (titres.some((t) => /^t[ée]l/.test(t))) {          // ligne de titres : on lit les colonnes par leur nom
+    debut = 1;
+    const trouve = (re, def) => { const k = titres.findIndex((t) => re.test(t)); return k >= 0 ? k : def; };
+    col = { nom: trouve(/^nom/, -1), tel: trouve(/^t[ée]l/, 1), lien: trouve(/^(lien|url)/, -1), codes: trouve(/code/, -1) };
+  }
+  const fiches = [], erreurs = [];
+  for (let k = debut; k < lignes.length; k++) {
+    const c = lignes[k], n = k + 1;
+    if (!c.join("").trim()) continue;
+    const v = (i) => (i >= 0 ? String(c[i] ?? "").trim().replace(/^'/, "") : "");
+    const tel = telNorme(v(col.tel));
+    if (!telValide(tel)) { erreurs.push({ n, ligne: c.join(sep), raison: "numéro invalide" }); continue; }
+    const brut = v(col.lien), lien = brut ? lienSur(brut) : null;
+    if (brut && !lien) { erreurs.push({ n, ligne: c.join(sep), raison: "lien invalide" }); continue; }
+    fiches.push({ n, nom: nomPropre(v(col.nom)), telephone: tel, lien, codes_a_faire: nombre(v(col.codes), 0, 99, NB_PAR_DEFAUT) });
+  }
+  return { fiches, erreurs };
+}
+
+// ---------- Import depuis un fichier ----------
+$("f-import").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = $("l-fichier").files[0];
+  if (!f) return toast("Choisis un fichier .txt ou .csv.");
+  if (f.size > 2 * 1024 * 1024) return toast("Fichier trop gros (2 Mo maximum).");
+  const texte = await lireTexte(f);
+  const { fiches, erreurs } = /\.csv$/i.test(f.name) ? analyserCsv(texte) : analyserTxt(texte);
+
+  // Un même numéro deux fois dans le fichier : on garde la première ligne
+  const vus = new Set(), propres = [];
+  for (const x of fiches) {
+    if (vus.has(x.telephone)) { erreurs.push({ n: x.n, ligne: telAffiche(x.telephone), raison: "numéro déjà présent plus haut dans le fichier" }); continue; }
+    vus.add(x.telephone); propres.push(x);
+  }
+  erreurs.sort((a, b) => a.n - b.n);
+  const nouveaux = propres.filter((x) => !lienDuTel(x.telephone));
+  const doublons = propres.filter((x) => lienDuTel(x.telephone));
+  if (!propres.length) {
+    await dialogue(`<h2>Aucune ligne importable</h2>${listeErreurs(erreurs)}`, [{ valeur: "ok", texte: "Fermer", prim: true }]);
+    return;
+  }
+
+  const html = `<h2>Importer des liens</h2>
+    <p class="sub"><b>${nouveaux.length}</b> nouveau${nouveaux.length > 1 ? "x" : ""} · <b>${doublons.length}</b> doublon${doublons.length > 1 ? "s" : ""} · <b>${erreurs.length}</b> ligne${erreurs.length > 1 ? "s" : ""} ignorée${erreurs.length > 1 ? "s" : ""}</p>
+    ${doublons.length ? `
+      <div class="d-tete"><b>Doublons (numéro déjà dans l'appli)</b>
+        <span><button type="button" data-tout="ignorer">Tout ignorer</button><button type="button" data-tout="remplacer">Tout remplacer</button></span></div>
+      ${doublons.map((x, i) => `<div class="doublon">
+        <div class="comparaison">${blocFiche("Existant", lienDuTel(x.telephone))}${blocFiche(`Nouveau (ligne ${x.n})`, x, "nouveau")}</div>
+        <div class="choix-doublon">
+          <label><input type="radio" name="dbl-${i}" value="ignorer" checked> Ignorer</label>
+          <label><input type="radio" name="dbl-${i}" value="remplacer"> Remplacer</label>
+        </div></div>`).join("")}` : ""}
+    ${listeErreurs(erreurs)}`;
+  const attente = dialogue(html, [{ valeur: "annuler", texte: "Annuler" }, { valeur: "importer", texte: "Importer", prim: true }]);
+  $("d-contenu").querySelectorAll("[data-tout]").forEach((b) => b.onclick = () =>
+    $("d-contenu").querySelectorAll(`.choix-doublon input[value="${b.dataset.tout}"]`).forEach((r) => r.checked = true));
+  if (await attente !== "importer") return;
+  const aRemplacer = doublons.filter((_, i) => $("d-contenu").querySelector(`input[name="dbl-${i}"]:checked`)?.value === "remplacer");
+
+  occupe(e.target, true);
+  let ajoutes = 0, remplaces = 0, rates = 0;
+  const sansN = ({ n, ...reste }) => reste;
+  if (nouveaux.length) {
+    const { data, error } = await sb.from("liens").insert(nouveaux.map(sansN)).select();
+    if (error) { rates += nouveaux.length; toast("Erreur : " + error.message); }
+    else { liens.unshift(...data); ajoutes = data.length; }
+  }
+  for (const x of aRemplacer) {
+    const ex = lienDuTel(x.telephone);
+    const { error } = await sb.from("liens").update(sansN(x)).eq("id", ex.id);
+    if (error) rates++; else { Object.assign(ex, sansN(x)); remplaces++; }
+  }
   occupe(e.target, false);
-  if (error) return toast("Erreur : " + error.message);
-  liens.unshift(data);
-  e.target.reset(); $("l-nb").value = NB_PAR_DEFAUT;      // le prochain lien repropose 4 codes
-  document.activeElement?.blur();
+  e.target.reset();
   afficherLiens();
-  toast(nb ? `Lien ajouté, ${nb} code${nb > 1 ? "s" : ""} à faire` : "Lien ajouté");
+  toast(`${ajoutes} ajouté${ajoutes > 1 ? "s" : ""}, ${remplaces} remplacé${remplaces > 1 ? "s" : ""}` +
+        `${doublons.length - aRemplacer.length ? `, ${doublons.length - aRemplacer.length} ignoré${doublons.length - aRemplacer.length > 1 ? "s" : ""}` : ""}` +
+        `${rates ? `, ${rates} en erreur` : ""}`);
+};
+
+function listeErreurs(erreurs) {
+  if (!erreurs.length) return "";
+  return `<details class="erreurs" ${erreurs.length <= 5 ? "open" : ""}><summary>Lignes ignorées (${erreurs.length})</summary><ul>
+    ${erreurs.map((x) => `<li>Ligne ${x.n} : ${esc(x.raison)} — <code>${esc(String(x.ligne).slice(0, 80))}</code></li>`).join("")}</ul></details>`;
+}
+
+// ---------- Export ----------
+function telecharger(nom, contenu, type) {
+  const blob = new Blob([contenu], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+const dateFichier = () => new Date().toISOString().slice(0, 10);
+const listeExport = () => [...liens].sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr") || a.telephone.localeCompare(b.telephone));
+
+$("l-export-txt").onclick = () => {
+  if (!liens.length) return toast("Aucun lien à exporter.");
+  const lignes = listeExport().map((l) => [l.nom, telAffiche(l.telephone)].filter(Boolean).join(" ") + (lienSur(l.lien) ? " : " + l.lien : ""));
+  telecharger(`liens-${dateFichier()}.txt`, lignes.join("\r\n") + "\r\n", "text/plain;charset=utf-8");
+};
+
+$("l-export-csv").onclick = () => {
+  if (!liens.length) return toast("Aucun lien à exporter.");
+  const cell = (v) => {
+    let s = String(v ?? "");
+    if (/^[=+\-@]/.test(s) && !/^\+\d/.test(s)) s = "'" + s;     // évite qu'Excel prenne un nom pour une formule
+    return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lignes = [["Nom", "Téléphone", "Lien", "Codes à faire"],
+    ...listeExport().map((l) => [l.nom || "", telAffiche(l.telephone), lienSur(l.lien) || "", l.codes_a_faire])];
+  telecharger(`liens-${dateFichier()}.csv`, "\uFEFF" + lignes.map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n", "text/csv;charset=utf-8");
 };
 
 // Visionneuse : l'image grandit depuis sa vignette (View Transitions), sinon simple apparition
