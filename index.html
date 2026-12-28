@@ -140,7 +140,12 @@
   .form-import .aide p { margin:8px 0 4px; }
   .form-import pre { margin:0; padding:8px 10px; background:#f3f4f6; border-radius:8px; overflow-x:auto; font-size:.8rem; color:var(--txt); }
   .form-import button.prim { width:auto; padding:11px 20px; margin-top:12px; }
-  .lien .qui { font-weight:700; }
+  .lien .qui { font-weight:700; min-width:0; overflow-wrap:anywhere; }
+  .lien .ligne-nom { display:flex; align-items:center; gap:4px; }
+  .lien .crayon { border:none; background:none; color:var(--muted); padding:4px 8px; line-height:1; flex:0 0 auto; }
+  .lien .crayon:hover, .lien .crayon:focus-visible { color:var(--accent); }
+  .lien .ligne-nom input { flex:1 1 120px; min-width:0; padding:8px; border:1px solid #d1d5db; border-radius:8px; font:inherit; }
+  .lien .ligne-nom.edition { flex-wrap:wrap; }
   .lien .qui.manque, .lien .a-rajouter { color:var(--muted); font-style:italic; font-weight:500; }
   .lien .a-rajouter { font-size:.9rem; }
   .lien .completer { display:flex; flex-wrap:wrap; gap:8px; }
@@ -586,6 +591,7 @@ function cacherToast(direct = false) {
   const t = $("toast");
   clearTimeout(toast.t); clearTimeout(toast.p);
   if (direct) return t.classList.add("cache");
+  $("t-action").onclick = null;   // trop tard pour annuler pendant que le bandeau redescend
   t.classList.remove("entre"); t.classList.add("part");
   toast.p = setTimeout(() => t.classList.add("cache"), 250);
 }
@@ -623,7 +629,7 @@ async function idSession() {
   catch { return ""; }
 }
 
-async function quitter() { localStorage.removeItem("mail_ok_session"); localStorage.removeItem("enrol_en_cours"); arreterRafraichissement(); await sb.auth.signOut().catch(() => {}); ecran("e-connexion"); }
+async function quitter() { await validerSuppression(); localStorage.removeItem("mail_ok_session"); localStorage.removeItem("enrol_en_cours"); arreterRafraichissement(); await sb.auth.signOut().catch(() => {}); ecran("e-connexion"); }
 document.querySelectorAll("[data-annuler]").forEach((b) => b.addEventListener("click", quitter));
 
 // ------------------------- INSCRIPTION -------------------------
@@ -755,9 +761,10 @@ async function charger(silencieux = false) {
     sb.from("liens").select("*").order("created_at", { ascending: false }),
   ]);
   // Les liens ont leur propre affichage : un souci de ce côté ne bloque pas les images
-  if (rl.error) console.warn("liens", rl.error.message); else { liens = rl.data; afficherLiens(); }
+  if (rl.error) console.warn("liens", rl.error.message); else { liens = rl.data.filter((l) => !liensCaches.has(l.id)); afficherLiens(); }
   if (ri.error || rs.error) { if (!silencieux) toast("Chargement impossible."); return; }
   images = ri.data.filter((i) => !supprimees.has(i.id)); sections = rs.data;
+  masquerSections();
   // Liens temporaires (1 h) vers les fichiers, seulement pour ceux qu'on n'a pas encore
   const manquants = images.map((i) => i.chemin).filter((c) => !urls[c]);
   for (let k = 0; k < manquants.length; k += 100) {
@@ -923,6 +930,41 @@ async function effacer(ids) {
   if (r.error || (r.data || []).length < chemins.length) toast("Images retirées, mais des fichiers sont restés dans le stockage.");
 }
 
+// Liens et sections : ils disparaissent tout de suite, et ne sont effacés dans la base
+// qu'à la fin du bandeau (3 s). « Annuler » les remet sans avoir touché à la base.
+const liensCaches = new Set();        // ids des liens supprimés ou en attente de l'être
+const sectionsCachees = new Map();    // id de section -> ids des images à y remettre si on annule
+let enAttente = null;                 // { minuteur, effacer }
+
+function suppressionAnnulable(texte, effacerPourDeVrai, remettre) {
+  validerSuppression();               // une suppression déjà en attente part tout de suite
+  const lot = { effacer: effacerPourDeVrai };
+  lot.minuteur = setTimeout(() => { if (enAttente === lot) validerSuppression(); }, DELAI_ANNULER);
+  enAttente = lot;
+  toast(texte, {
+    label: "Annuler", duree: DELAI_ANNULER,
+    fn: () => {
+      if (enAttente !== lot) return;  // déjà effacé
+      clearTimeout(lot.minuteur); enAttente = null;
+      remettre(); toast("Suppression annulée");
+    },
+  });
+}
+async function validerSuppression() {
+  const lot = enAttente;
+  if (!lot) return;
+  clearTimeout(lot.minuteur); enAttente = null;
+  await lot.effacer();
+}
+// Retire de l'affichage les sections en attente ; leurs images repassent dans « Terminées »
+function masquerSections() {
+  sections = sections.filter((s) => !sectionsCachees.has(s.id));
+  images.forEach((i) => {
+    const ids = sectionsCachees.get(i.section_id);
+    if (ids) { ids.add(i.id); i.section_id = null; }
+  });
+}
+
 function afficher() {
   const visibles = images.filter((i) => !enSuppression.has(i.id));
   const aTraiter = visibles.filter((i) => !i.termine);
@@ -1045,11 +1087,21 @@ function renommer(s, bloc) {
 async function dissoudre(s, bouton) {
   // Double appui pour confirmer (pas de fenêtre "confirm" qui bloque dans l'APK)
   if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Appuie encore pour confirmer"; setTimeout(() => { bouton.dataset.sur = ""; bouton.textContent = "Supprimer la section"; }, 4000); return; }
-  const { error } = await sb.from("sections").delete().eq("id", s.id);
-  if (error) return toast("Erreur : " + error.message);
-  sections = sections.filter((x) => x.id !== s.id);
-  images.forEach((i) => { if (i.section_id === s.id) i.section_id = null; });
-  toast("Section supprimée (ses images sont revenues dans « Terminées »)"); afficher();
+  if (sectionsCachees.has(s.id)) return;
+  const remettre = () => {
+    const ids = sectionsCachees.get(s.id);
+    sectionsCachees.delete(s.id);
+    if (!sections.some((x) => x.id === s.id)) sections.push(s);
+    sections.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    images.forEach((i) => { if (ids.has(i.id) && i.termine && !i.section_id) i.section_id = s.id; });   // sauf celles déplacées entre-temps
+    afficher();
+  };
+  sectionsCachees.set(s.id, new Set());
+  masquerSections(); afficher();
+  suppressionAnnulable("Section supprimée (images remises dans « Terminées »)", async () => {
+    const { error } = await sb.from("sections").delete().eq("id", s.id);
+    if (error) { remettre(); toast("Erreur : " + error.message); }
+  }, remettre);
 }
 
 // ------------------------- LIENS -------------------------
@@ -1108,7 +1160,10 @@ function carteLien(l) {
   d.innerHTML = `
     <div class="haut">
       <div class="infos-lien">
-        <span class="qui ${l.nom ? "" : "manque"}">${l.nom ? esc(l.nom) : "Sans nom"}</span>
+        <div class="ligne-nom">
+          <span class="qui ${l.nom ? "" : "manque"}">${l.nom ? esc(l.nom) : "Sans nom"}</span>
+          <button class="crayon" title="Modifier le nom" aria-label="Modifier le nom">✎</button>
+        </div>
         <a class="tel" href="tel:${esc(telLien(l.telephone))}">📞 ${esc(telAffiche(l.telephone))}</a>
         ${url ? `<a class="url" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${esc(url.replace(/^https?:\/\//, ""))}</a>`
               : `<span class="a-rajouter">🔗 Lien à rajouter</span>`}
@@ -1156,6 +1211,7 @@ function carteLien(l) {
     if (visible) f.querySelector("input")?.focus();
   });
   d.querySelector(".completer").onsubmit = (e) => { e.preventDefault(); completerLien(l, d); };
+  d.querySelector(".crayon").onclick = () => modifierNom(l, d.querySelector(".ligne-nom"));
   d.querySelector('[data-l="retirer"]').onclick = (ev) => retirerLien(l, ev.currentTarget, d);
   return d;
 }
@@ -1214,6 +1270,31 @@ async function completerLien(l, d) {
   afficherLiens(); toast("Lien complété");
 }
 
+// Crayon : le nom devient un champ. Entrée enregistre, Échap annule.
+function modifierNom(l, ligne) {
+  ligne.classList.add("edition");
+  ligne.innerHTML = `<input type="text" maxlength="100" aria-label="Nom"><button data-n="ok">Enregistrer</button><button data-n="annuler">Annuler</button>`;
+  const champ = ligne.querySelector("input"), ok = ligne.querySelector('[data-n="ok"]');
+  champ.value = l.nom || ""; champ.focus(); champ.select();
+  const fermer = () => { if (ligne.contains(document.activeElement)) document.activeElement.blur(); afficherLiens(); };
+  const enregistrer = async () => {
+    if (ok.disabled) return;
+    const nom = nomPropre(champ.value);
+    if (!nom) { champ.focus(); return toast("Le nom ne peut pas être vide."); }
+    if (nom === l.nom) return fermer();
+    ok.disabled = true;
+    const { data, error } = await sb.from("liens").update({ nom }).eq("id", l.id).select("id");
+    ok.disabled = false;
+    if (error || !data?.length) return toast(error ? "Erreur : " + error.message : "Nom non modifié (droits ?).");
+    l.nom = nom;
+    const actuel = liens.find((x) => x.id === l.id); if (actuel) actuel.nom = nom;   // la liste a pu être rechargée entre-temps
+    fermer(); toast("Nom modifié");
+  };
+  ok.onclick = enregistrer;
+  ligne.querySelector('[data-n="annuler"]').onclick = fermer;
+  champ.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); enregistrer(); } if (e.key === "Escape") fermer(); };
+}
+
 async function retirerLien(l, bouton, carteEl) {
   // Double appui pour confirmer, comme pour les sections
   if (bouton.dataset.sur !== "1") {
@@ -1221,11 +1302,21 @@ async function retirerLien(l, bouton, carteEl) {
     setTimeout(() => { bouton.dataset.sur = ""; bouton.textContent = "🗑"; }, 3000);
     return;
   }
+  if (liensCaches.has(l.id)) return;
+  liensCaches.add(l.id);
   carteEl.classList.add("sort"); await attendre(200);
-  const { error } = await sb.from("liens").delete().eq("id", l.id);
-  if (error) { carteEl.classList.remove("sort"); return toast("Erreur : " + error.message); }
+  const remettre = () => {
+    liensCaches.delete(l.id);
+    if (!liens.some((x) => x.id === l.id)) liens.push(l);
+    afficherLiens();
+  };
   liens = liens.filter((x) => x.id !== l.id);
-  toast("Lien supprimé"); afficherLiens();
+  if (carteEl.contains(document.activeElement)) document.activeElement.blur();   // sinon la liste ne se redessine pas
+  afficherLiens();
+  suppressionAnnulable("Lien supprimé", async () => {
+    const { error } = await sb.from("liens").delete().eq("id", l.id);
+    if (error) { remettre(); toast("Erreur : " + error.message); }
+  }, remettre);
 }
 
 // ---------- Fenêtre de dialogue (doublons, récapitulatif d'import) ----------
@@ -1276,6 +1367,7 @@ $("f-lien").onsubmit = async (e) => {
   };
   if (brut && !fiche.lien) return toast("Le lien doit commencer par https:// ou http://");
   if (!telValide(fiche.telephone)) return toast("Numéro de téléphone invalide.");
+  await validerSuppression();         // le numéro d'un lien tout juste supprimé redevient libre
   const existant = lienDuTel(fiche.telephone);
   occupe(e.target, true);
   try {
@@ -1385,6 +1477,7 @@ $("f-import").onsubmit = async (e) => {
     vus.add(x.telephone); propres.push(x);
   }
   erreurs.sort((a, b) => a.n - b.n);
+  await validerSuppression();
   const nouveaux = propres.filter((x) => !lienDuTel(x.telephone));
   const doublons = propres.filter((x) => lienDuTel(x.telephone));
   if (!propres.length) {
