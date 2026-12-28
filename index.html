@@ -140,28 +140,29 @@
                     color:transparent; caret-color:transparent; font-size:16px; letter-spacing:0; cursor:text; }
   .otp input.code::selection { background:transparent; }
 
-  /* Vérification : les chiffres se fondent, les pétales tournent */
-  .otp.verif .case { opacity:0; transform:scale(.5); color:var(--accent); border-color:var(--accent); transition-delay:calc(var(--i) * 35ms); }
-  .otp .petales { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; pointer-events:none;
-                  opacity:0; transform:scale(.6); transition:opacity .25s, transform .3s cubic-bezier(.3,.7,.3,1);
-                  animation:pivote 1.6s linear infinite paused; }
-  .otp.verif .petales { opacity:1; transform:scale(1); transition-delay:.15s; animation-play-state:running; }
-  @keyframes pivote { to { rotate:360deg; } }
-  .otp .petales span { position:absolute; left:50%; top:50%; width:14px; height:24px; margin:-12px 0 0 -7px; border-radius:50%; background:var(--c);
-                       transform:rotate(calc(var(--i) * 45deg)) translateY(-18px); transition:transform .35s cubic-bezier(.5,0,.3,1), opacity .3s;
-                       animation:respire 1.2s ease-in-out infinite; animation-delay:calc(var(--i) * -.15s); }
-  @keyframes respire { 0%,100% { scale:.55; } 50% { scale:1; } }
+  /* Vérification : chaque case glisse vers le centre et devient un pétale, puis les 6 pétales tournent */
+  .otp .case { transition:border-color .15s, box-shadow .15s, color .15s, background-color .35s, border-radius .35s, opacity .3s,
+               transform .45s cubic-bezier(.5,0,.25,1); }
+  .otp.verif .case { color:transparent; background:var(--c); border-color:var(--c); border-radius:50%; box-shadow:none;
+                     transform:translateX(var(--dx)) rotate(var(--a)) translateY(-19px) scale(var(--sx), var(--sy));
+                     transition-delay:calc(var(--i) * 30ms); animation:orbite 1.4s linear .6s infinite; }
+  .otp.verif .case::after { display:none; }
+  @keyframes orbite {
+    from { transform:translateX(var(--dx)) rotate(var(--a)) translateY(-19px) scale(var(--sx), var(--sy)); }
+    to   { transform:translateX(var(--dx)) rotate(calc(var(--a) + 360deg)) translateY(-19px) scale(var(--sx), var(--sy)); }
+  }
 
-  /* Réussite : les pétales se rassemblent et deviennent la coche */
-  .otp.ok .petales span { transform:rotate(calc(var(--i) * 45deg)) translateY(0); opacity:0; animation:none; }
+  /* Réussite : les pétales se rassemblent au centre et deviennent la coche */
+  .otp.ok .case { animation:none; opacity:0; transition-delay:0s;
+                  transform:translateX(var(--dx)) rotate(calc(var(--a) + 120deg)) translateY(0) scale(.1); }
   .otp .valide { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%; pointer-events:none;
                  background:linear-gradient(135deg,var(--accent),var(--bleu-fonce)); transform:scale(0); }
   .otp .valide::after { content:""; position:absolute; inset:-4px; border-radius:50%; border:3px solid var(--jaune); opacity:0; }
   .otp .valide svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#fff; stroke-width:4.5; stroke-linecap:round; stroke-linejoin:round; }
   .otp .valide path { stroke-dasharray:34; stroke-dashoffset:34; }
-  .otp.ok .valide { transform:scale(1); transition:transform .4s cubic-bezier(.3,1.6,.5,1) .22s; }
-  .otp.ok .valide path { stroke-dashoffset:0; transition:stroke-dashoffset .35s ease-out .5s; }
-  .otp.ok .valide::after { animation:halo .6s ease-out .62s forwards; }
+  .otp.ok .valide { transform:scale(1); transition:transform .4s cubic-bezier(.3,1.6,.5,1) .3s; }
+  .otp.ok .valide path { stroke-dashoffset:0; transition:stroke-dashoffset .35s ease-out .58s; }
+  .otp.ok .valide::after { animation:halo .6s ease-out .7s forwards; }
   @keyframes halo { from { opacity:1; transform:scale(.9); } to { opacity:0; transform:scale(1.55); } }
 
   /* Erreur : cases en rouge, secousse, puis elles se vident toutes seules */
@@ -180,11 +181,9 @@
     @keyframes alerte { 30%,70% { box-shadow:0 0 0 3px var(--err); } }
     .img .vignette.charge { animation:none; }
     .otp .case.neuf { animation:none; }
-    .otp.verif .case { transform:none; transition-delay:0s; }
-    .otp .petales, .otp.verif .petales { transform:none; animation:none; }
-    .otp .petales span { animation:respire-doux 1.4s ease-in-out infinite; animation-delay:calc(var(--i) * -.175s); }
+    .otp.verif .case { transform:none; border-radius:10px; animation:respire-doux 1.4s ease-in-out infinite; animation-delay:calc(var(--i) * -.23s); }
     @keyframes respire-doux { 50% { opacity:.35; } }
-    .otp.ok .petales span { transform:rotate(calc(var(--i) * 45deg)) translateY(-18px); animation:none; transition:opacity .2s; }
+    .otp.ok .case { transform:none; transition:opacity .2s; }
     .otp .valide { transform:none; opacity:0; }
     .otp.ok .valide { transform:none; opacity:1; transition:opacity .25s; }
     .otp .valide path, .otp.ok .valide path { stroke-dashoffset:0; transition:none; }
@@ -342,7 +341,7 @@ const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // Le vrai <input> reste en place (invisible) : collage, pavé numérique et suggestion du code par le clavier marchent comme avant.
 // Les 4 champs sont concernés ; seul le code SMS d'inscription ne se valide pas tout seul (il faut aussi le mail et le mot de passe).
 const NB_CHIFFRES = 6;
-const COULEURS_PETALES = ["var(--bleu-fonce)", "var(--accent)", "var(--jaune)", "var(--bleu-clair)", "var(--bleu-fonce)", "var(--accent)", "var(--jaune)", "var(--bleu-clair)"];
+const COULEURS_PETALES = ["var(--bleu-fonce)", "var(--accent)", "var(--jaune)", "var(--bleu-clair)", "var(--accent)", "var(--jaune)"];
 
 function preparerOtp(input) {
   const o = document.createElement("div");
@@ -350,8 +349,7 @@ function preparerOtp(input) {
   o.dataset.auto = input.id === "i-code" ? "0" : "1";
   input.before(o);
   o.innerHTML =
-    Array.from({ length: NB_CHIFFRES }, (_, i) => `<span class="case" style="--i:${i}" aria-hidden="true"></span>`).join("") +
-    `<div class="petales" aria-hidden="true">${COULEURS_PETALES.map((c, i) => `<span style="--i:${i};--c:${c}"></span>`).join("")}</div>` +
+    COULEURS_PETALES.map((c, i) => `<span class="case" style="--i:${i};--c:${c};--a:${i * 60}deg" aria-hidden="true"></span>`).join("") +
     `<div class="valide" aria-hidden="true"><svg viewBox="0 0 58 58"><path d="M17 30l8 8 16-17"/></svg></div>`;
   o.appendChild(input);
 
@@ -388,9 +386,28 @@ function majOtp(input) {
   });
 }
 
+// Mesure où chaque case doit aller pour devenir un pétale au centre
+function centrerCases(o) {
+  const milieu = o.offsetWidth / 2;
+  o.querySelectorAll(".case").forEach((c) => {
+    c.style.setProperty("--dx", (milieu - c.offsetLeft - c.offsetWidth / 2) + "px");
+    c.style.setProperty("--sx", (15 / c.offsetWidth).toFixed(3));
+    c.style.setProperty("--sy", (25 / c.offsetHeight).toFixed(3));
+  });
+}
+// Fige les pétales là où ils sont en train de tourner, pour repartir de cette position sans à-coup
+function figerCases(o) {
+  o.querySelectorAll(".case").forEach((c) => { c.style.transform = getComputedStyle(c).transform; c.style.animation = "none"; });
+}
+function libererCases(o) {
+  void o.offsetWidth;
+  requestAnimationFrame(() => o.querySelectorAll(".case").forEach((c) => { c.style.transform = ""; c.style.animation = ""; }));
+}
+
 function remiseOtp(o) {
   o.jeton = (o.jeton || 0) + 1;   // annule un vidage en cours
   o.classList.remove("verif", "ok", "erreur", "secoue");
+  o.querySelectorAll(".case").forEach((c) => { c.style.transform = ""; c.style.animation = ""; });
   const input = o.querySelector("input");
   input.readOnly = false; majOtp(input);
 }
@@ -398,8 +415,11 @@ function remiseOtp(o) {
 // Code refusé : les pétales s'effacent, les cases reviennent en rouge, tremblent, puis se vident une par une
 async function erreurOtp(o) {
   const input = o.querySelector("input"), jeton = (o.jeton = (o.jeton || 0) + 1);
-  o.classList.remove("verif", "ok", "secoue"); void o.offsetWidth;
-  o.classList.add("erreur", "secoue"); input.readOnly = true;
+  input.readOnly = true;
+  figerCases(o); o.classList.remove("verif", "ok", "secoue"); libererCases(o);
+  await attendre(reduit() ? 150 : 520);                       // retour des pétales en cases
+  if (o.jeton !== jeton) return;
+  o.classList.add("erreur", "secoue");
   await attendre(reduit() ? 900 : 750);
   while (input.value && o.jeton === jeton) { input.value = input.value.slice(0, -1); majOtp(input); await attendre(reduit() ? 0 : 55); }
   if (o.jeton !== jeton) return;
@@ -411,8 +431,9 @@ async function erreurOtp(o) {
 async function reussiteOtp(form) {
   const o = form.querySelector('.otp[data-auto="1"]');
   if (!o) return;
-  o.classList.add("verif", "ok");
-  await attendre(reduit() ? 500 : 1150);
+  if (!o.classList.contains("verif")) { centrerCases(o); o.classList.add("verif"); await attendre(600); }
+  figerCases(o); o.classList.add("ok"); libererCases(o);
+  await attendre(reduit() ? 500 : 1250);
 }
 
 document.querySelectorAll("input.code").forEach(preparerOtp);
@@ -453,7 +474,7 @@ function occupe(form, oui) {
   form.querySelector("button.prim")?.classList.toggle("charge", oui);
   const o = form.querySelector('.otp[data-auto="1"]');   // les pétales remplacent les cases pendant l'appel
   if (o) {
-    if (oui) { o.classList.add("verif"); const m = form.closest(".carte").querySelector(".msg"); m.textContent = ""; m.className = "msg"; }
+    if (oui) { centrerCases(o); o.classList.add("verif"); const m = form.closest(".carte").querySelector(".msg"); m.textContent = ""; m.className = "msg"; }
     else if (!o.classList.contains("ok")) o.classList.remove("verif");
     o.querySelector("input").readOnly = oui || o.classList.contains("erreur");
   }
