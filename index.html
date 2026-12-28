@@ -140,6 +140,9 @@
   .form-import .aide p { margin:8px 0 4px; }
   .form-import pre { margin:0; padding:8px 10px; background:#f3f4f6; border-radius:8px; overflow-x:auto; font-size:.8rem; color:var(--txt); }
   .form-import button.prim { width:auto; padding:11px 20px; margin-top:12px; }
+  .form-import textarea { width:100%; padding:10px; border:1px solid #d1d5db; border-radius:8px; font-family:ui-monospace,monospace; font-size:.88rem; resize:vertical; }
+  .form-import .ou { display:flex; align-items:center; gap:10px; margin:10px 0 0; color:var(--muted); font-size:.85rem; }
+  .form-import .ou::before, .form-import .ou::after { content:""; flex:1; border-top:1px solid var(--line); }
   .lien .qui { font-weight:700; min-width:0; overflow-wrap:anywhere; }
   .lien .ligne-nom { display:flex; align-items:center; gap:4px; }
   .lien .crayon { border:none; background:none; color:var(--muted); padding:4px 8px; line-height:1; flex:0 0 auto; }
@@ -417,7 +420,10 @@
         </form>
         <form id="f-import" class="form-import cache">
           <label for="l-fichier">Fichier .txt ou .csv</label>
-          <input type="file" id="l-fichier" accept=".txt,.csv,text/plain,text/csv" required>
+          <input type="file" id="l-fichier" accept=".txt,.csv,text/plain,text/csv">
+          <div class="ou"><span>ou</span></div>
+          <label for="l-coller">Colle directement le texte</label>
+          <textarea id="l-coller" rows="5" spellcheck="false" placeholder="Nom 06 00 00 00 00 : https://…&#10;Nom 0600000000 : https://…&#10;Nom 06 00 00 00 00"></textarea>
           <div class="aide">
             <p><b>.txt</b> — une ligne par personne, le lien est facultatif (4 codes à faire par ligne) :</p>
             <pre>Nom 06 00 00 00 00 : https://…
@@ -428,7 +434,7 @@ Nom 06 00 00 00 00</pre>
 Dupont;06 12 34 56 78;https://…;4
 Martin;07 98 76 54 32;;4</pre>
           </div>
-          <button class="prim" type="submit">Analyser le fichier</button>
+          <button class="prim" type="submit">Analyser</button>
         </form>
       </div>
       <div class="tri cache" id="l-barre-tri">
@@ -1558,11 +1564,16 @@ function analyserCsv(texte) {
 // ---------- Import depuis un fichier ----------
 $("f-import").onsubmit = async (e) => {
   e.preventDefault();
-  const f = $("l-fichier").files[0];
-  if (!f) return toast("Choisis un fichier .txt ou .csv.");
-  if (f.size > 2 * 1024 * 1024) return toast("Fichier trop gros (2 Mo maximum).");
-  const texte = await lireTexte(f);
-  const { fiches, erreurs } = /\.csv$/i.test(f.name) ? analyserCsv(texte) : analyserTxt(texte);
+  // Au choix : un fichier joint, ou le texte collé dans le champ
+  const f = $("l-fichier").files[0], colle = $("l-coller").value;
+  if (f && colle.trim()) return toast("Choisis soit le fichier, soit le texte collé (vide l'autre).");
+  if (!f && !colle.trim()) return toast("Choisis un fichier .txt / .csv, ou colle le texte.");
+  if (f && f.size > 2 * 1024 * 1024) return toast("Fichier trop gros (2 Mo maximum).");
+  if (colle.length > 2 * 1024 * 1024) return toast("Texte trop long (2 Mo maximum).");
+  const texte = f ? await lireTexte(f) : colle;
+  // Texte collé : format .csv s'il y a des points-virgules ou des tabulations (copie depuis Excel / Calc), sinon .txt
+  const estCsv = f ? /\.csv$/i.test(f.name) : /[;\t]/.test(texte.split(/\r?\n/).find((l) => l.trim()) || "");
+  const { fiches, erreurs } = estCsv ? analyserCsv(texte) : analyserTxt(texte);
 
   // Un même numéro deux fois dans le fichier : on garde la première ligne
   const vus = new Set(), propres = [];
