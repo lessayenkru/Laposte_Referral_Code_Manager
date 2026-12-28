@@ -130,8 +130,8 @@
                border:1.5px solid #d1d5db; border-radius:10px; font-size:1.5rem; font-weight:650; color:var(--txt); font-variant-numeric:tabular-nums;
                transition:border-color .15s, box-shadow .15s, color .2s, opacity .3s, transform .3s cubic-bezier(.3,.7,.3,1); }
   .otp .case.pleine { border-color:var(--bleu-clair); }
-  .otp.focus .case.active { border-color:var(--accent); box-shadow:0 0 0 3px rgba(37,99,235,.18); }
-  .otp.focus .case.active:empty::after { content:""; width:2px; height:26px; border-radius:1px; background:var(--accent); animation:clignote 1s steps(1) infinite; }
+  .otp.focus:not(.verif):not(.erreur) .case.active { border-color:var(--accent); box-shadow:0 0 0 3px rgba(37,99,235,.18); }
+  .otp.focus:not(.verif) .case.active:empty::after { content:""; width:2px; height:26px; border-radius:1px; background:var(--accent); animation:clignote 1s steps(1) infinite; }
   @keyframes clignote { 50% { opacity:0; } }
   .otp .case.neuf { animation:chiffre .2s ease-out; }
   @keyframes chiffre { from { transform:translateY(6px) scale(.85); opacity:.3; } }
@@ -145,7 +145,7 @@
                transform .45s cubic-bezier(.5,0,.25,1); }
   .otp.verif .case { color:transparent; background:var(--c); border-color:var(--c); border-radius:50%; box-shadow:none;
                      transform:translateX(var(--dx)) rotate(var(--a)) translateY(-19px) scale(var(--sx), var(--sy));
-                     transition-delay:calc(var(--i) * 30ms); animation:orbite 1.4s linear .6s infinite; }
+                     transition-delay:0s, 0s, 0s, calc(var(--i) * 30ms), calc(var(--i) * 30ms), 0s, calc(var(--i) * 30ms); animation:orbite 1.4s linear .6s infinite; }
   .otp.verif .case::after { display:none; }
   @keyframes orbite {
     from { transform:translateX(var(--dx)) rotate(var(--a)) translateY(-19px) scale(var(--sx), var(--sy)); }
@@ -390,6 +390,7 @@ function majOtp(input) {
 function centrerCases(o) {
   const milieu = o.offsetWidth / 2;
   o.querySelectorAll(".case").forEach((c) => {
+    c.classList.remove("neuf");
     c.style.setProperty("--dx", (milieu - c.offsetLeft - c.offsetWidth / 2) + "px");
     c.style.setProperty("--sx", (15 / c.offsetWidth).toFixed(3));
     c.style.setProperty("--sy", (25 / c.offsetHeight).toFixed(3));
