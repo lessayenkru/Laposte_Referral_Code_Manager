@@ -181,6 +181,14 @@
   .lien { background:var(--card); border-radius:12px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:10px;
           transition:opacity .2s, transform .2s; }
   .lien.sort { opacity:0; transform:scale(.95); }
+  .tri { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px; font-size:.92rem; }
+  .tri select { font:inherit; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px; background:#fff; }
+  .tri .aide { color:var(--muted); font-size:.85rem; }
+  .lien .rang { display:flex; align-items:center; gap:6px; font-size:.88rem; color:var(--muted); }
+  .lien .rang input { width:64px; padding:6px; text-align:center; font-weight:700; }
+  .lien .rang button { padding:6px 12px; line-height:1.2; }
+  .lien.deplace { animation:repere 1.2s ease-out; }
+  @keyframes repere { 0%,50% { box-shadow:0 0 0 3px var(--accent); } }
   .lien .haut { display:flex; gap:12px; align-items:flex-start; }
   .lien .infos-lien { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
   .lien .url { color:var(--accent); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-decoration:none; }
@@ -422,6 +430,15 @@ Martin;07 98 76 54 32;;4</pre>
           </div>
           <button class="prim" type="submit">Analyser le fichier</button>
         </form>
+      </div>
+      <div class="tri cache" id="l-barre-tri">
+        <label for="l-tri">Affichage :</label>
+        <select id="l-tri">
+          <option value="grille">Grille (à faire d'abord)</option>
+          <option value="nom">Par nom (A à Z)</option>
+          <option value="priorite">Par numéro de priorité</option>
+        </select>
+        <span class="aide cache" id="l-tri-aide">Change le numéro ou utilise ▲ ▼ : 1 = le plus prioritaire.</span>
       </div>
       <div id="l-liste"></div>
     </section>
@@ -755,13 +772,16 @@ async function ouvrirAppli() {
 function arreterRafraichissement() { if (minuteur) clearInterval(minuteur); minuteur = null; }
 
 async function charger(silencieux = false) {
+  const version = versionClassement;
   const [ri, rs, rl] = await Promise.all([
     sb.from("images").select("*").order("created_at", { ascending: false }),
     sb.from("sections").select("*").order("created_at", { ascending: false }),
     sb.from("liens").select("*").order("created_at", { ascending: false }),
   ]);
   // Les liens ont leur propre affichage : un souci de ce côté ne bloque pas les images
-  if (rl.error) console.warn("liens", rl.error.message); else { liens = rl.data.filter((l) => !liensCaches.has(l.id)); afficherLiens(); }
+  if (rl.error) console.warn("liens", rl.error.message); else if (version === versionClassement && !classementsEnCours) {   // sinon : ordre changé pendant le chargement, on garde le nôtre
+    liens = rl.data.filter((l) => !liensCaches.has(l.id)); afficherLiens();
+  }
   if (ri.error || rs.error) { if (!silencieux) toast("Chargement impossible."); return; }
   images = ri.data.filter((i) => !supprimees.has(i.id)); sections = rs.data;
   masquerSections();
@@ -1140,24 +1160,91 @@ function majBadgeLiens() {
   placerPastille();
 }
 
+// ---------- Ordre d'affichage ----------
+// « grille » : à faire d'abord, puis les plus récents. « nom » : A à Z.
+// « priorite » : l'ordre choisi à la main, enregistré dans la base donc commun à tous les appareils.
+// Le choix de l'affichage, lui, est retenu sur chaque appareil.
+const TRIS = ["grille", "nom", "priorite"];
+let tri = "grille";
+try { const t = localStorage.getItem("tri_liens"); if (TRIS.includes(t)) tri = t; } catch {}
+let versionClassement = 0, classementsEnCours = 0, fileClassement = Promise.resolve();
+
+function liensTries() {
+  const date = (l) => Date.parse(l.created_at);
+  const regles = {
+    grille: (a, b) => (b.codes_a_faire > 0) - (a.codes_a_faire > 0) || date(b) - date(a),
+    nom: (a, b) => !a.nom - !b.nom || (a.nom || "").localeCompare(b.nom || "", "fr", { sensitivity: "base", numeric: true }) || date(a) - date(b),
+    priorite: (a, b) => (a.priorite ?? 1e9) - (b.priorite ?? 1e9) || date(a) - date(b),   // pas encore classé : à la fin
+  };
+  return [...liens].sort(regles[tri]);
+}
+
+$("l-tri").value = tri;
+$("l-tri").onchange = (e) => {
+  tri = e.target.value;
+  try { localStorage.setItem("tri_liens", tri); } catch {}
+  afficherLiens();
+};
+
+// Met un lien à la position voulue ; les autres se décalent
+function deplacerLien(id, position) {
+  const ordre = liensTries(), de = ordre.findIndex((l) => l.id === id);
+  if (de < 0) return;
+  const vers = Math.min(ordre.length, Math.max(1, position)) - 1;
+  if (vers !== de) {
+    ordre.splice(vers, 0, ordre.splice(de, 1)[0]);
+    ordre.forEach((l, i) => { l.priorite = i + 1; });
+    enregistrerClassement(ordre.map((l) => String(l.id)));
+  }
+  if ($("l-liste").contains(document.activeElement)) document.activeElement.blur();
+  afficherLiens();
+  if (vers === de) return;
+  const c = document.querySelector(`.lien[data-id="${CSS.escape(String(id))}"]`);
+  c?.classList.add("deplace");
+  c?.scrollIntoView({ block: "nearest", behavior: reduit() ? "auto" : "smooth" });
+}
+
+// Un enregistrement à la fois, dans l'ordre des clics
+function enregistrerClassement(ids) {
+  versionClassement++; classementsEnCours++;
+  fileClassement = fileClassement.then(async () => {
+    let erreur = null;
+    try {
+      const { data, error } = await sb.rpc("classer_liens", { p_ids: ids });
+      if (error) erreur = error.code === "PGRST202" ? "Le classement n'est pas encore activé dans la base (script SQL à lancer)." : "Ordre non enregistré : " + error.message;
+      else if (!data) erreur = "Ordre non enregistré (droits ?).";
+    } catch { erreur = "Ordre non enregistré : pas de connexion ?"; }
+    classementsEnCours--;
+    if (erreur) { toast(erreur, null); if (!classementsEnCours) await charger(true); }   // on revient à l'ordre de la base
+  });
+}
+
 function afficherLiens() {
   majBadgeLiens();
   const zone = $("l-liste");
+  $("l-barre-tri").classList.toggle("cache", !liens.length);
+  $("l-tri-aide").classList.toggle("cache", tri !== "priorite");
   if (zone.contains(document.activeElement)) return;      // on n'efface pas une saisie en cours au rafraîchissement
   zone.innerHTML = "";
   if (!liens.length) { zone.innerHTML = `<div class="vide">Pas encore de lien. Ajoute-en un, ou importe un fichier .txt / .csv.</div>`; return; }
-  const tries = [...liens].sort((a, b) => (b.codes_a_faire > 0) - (a.codes_a_faire > 0) || Date.parse(b.created_at) - Date.parse(a.created_at));
+  const tries = liensTries();
   const g = document.createElement("div"); g.className = "liste-liens";
-  tries.forEach((l) => g.appendChild(carteLien(l)));
+  tries.forEach((l, i) => g.appendChild(carteLien(l, i + 1, tries.length)));
   zone.appendChild(g);
 }
 
-function carteLien(l) {
+function carteLien(l, rang, total) {
   const d = document.createElement("div");
   d.className = "lien"; d.dataset.id = l.id;
   const url = lienSur(l.lien);
   const incomplet = !url || !l.nom;
   d.innerHTML = `
+    ${tri === "priorite" ? `<div class="rang">
+      <span>Priorité n°</span>
+      <input type="number" min="1" max="${total}" value="${rang}" inputmode="numeric" aria-label="Numéro de priorité">
+      <button data-r="monter" aria-label="Monter" title="Monter" ${rang === 1 ? "disabled" : ""}>▲</button>
+      <button data-r="descendre" aria-label="Descendre" title="Descendre" ${rang === total ? "disabled" : ""}>▼</button>
+    </div>` : ""}
     <div class="haut">
       <div class="infos-lien">
         <div class="ligne-nom">
@@ -1211,6 +1298,13 @@ function carteLien(l) {
     if (visible) f.querySelector("input")?.focus();
   });
   d.querySelector(".completer").onsubmit = (e) => { e.preventDefault(); completerLien(l, d); };
+  const champRang = d.querySelector(".rang input");
+  if (champRang) {
+    champRang.onfocus = () => champRang.select();
+    champRang.onchange = () => deplacerLien(l.id, nombre(champRang.value, 1, total, rang));
+    d.querySelector('[data-r="monter"]').onclick = () => deplacerLien(l.id, rang - 1);
+    d.querySelector('[data-r="descendre"]').onclick = () => deplacerLien(l.id, rang + 1);
+  }
   d.querySelector(".crayon").onclick = () => modifierNom(l, d.querySelector(".ligne-nom"));
   d.querySelector('[data-l="retirer"]').onclick = (ev) => retirerLien(l, ev.currentTarget, d);
   return d;
